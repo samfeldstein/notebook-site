@@ -49,7 +49,7 @@ const MAX_BYTES = Number(option('max-bytes') ?? 25 * 1024 * 1024);
 const READWISE = 'Readwise Highlights';
 const OTHER = 'Other Highlights';
 
-const COURSES = ['entrees', 'soups', 'sides', 'breads', 'desserts', 'drinks', 'sauces', 'spices'];
+const COURSES = ['breakfast', 'entrees', 'soups', 'sides', 'breads', 'desserts', 'drinks', 'sauces', 'spices'];
 // Top-level paths the site uses for its own pages. A root note with one of these ids would collide.
 const RESERVED = ['notes', 'recipes', 'tags', 'search', 'readwise', 'highlights', 'static', '404'];
 
