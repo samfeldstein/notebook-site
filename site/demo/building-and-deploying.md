@@ -19,13 +19,13 @@ node --test test.mjs
 npx wrangler dev --config wrangler.public.jsonc
 ```
 
-`--public` builds this demo from `demo/`. Without it, the build reads the notebook one folder up and makes the private version. `--root=<folder>` points it at any notebook, and `--out=<folder>` changes where the pages go (`dist/` by default).
+`--public` builds this demo from `demo/`. Without it, the build reads the notebook one folder up (not published with this code) and makes the private version. `--root=<folder>` points it at any notebook, and `--out=<folder>` changes where the pages go (`dist/` by default).
 
 Each test builds a tiny notebook in a temporary folder, so a real notebook is never touched. The Worker's token check is tested with keys made up on the spot. The last command keeps running to serve the preview; stop it with Ctrl-C.
 
 ## Deploy
 
-Both versions are Cloudflare Workers, connected to a GitHub repository and deployed on every push by Workers Builds. The private version deploys from my private notebook; this demo deploys from the public repository.
+Both versions are Cloudflare Workers, connected to a GitHub repository and deployed on every push by Workers Builds, Cloudflare's built-in Git deploys. The private version deploys from my private notebook; this demo deploys from the public repository.
 
 | Setting | Private | Public demo |
 |---|---|---|
@@ -35,4 +35,4 @@ Both versions are Cloudflare Workers, connected to a GitHub repository and deplo
 | Worker code | `worker.js` checks the Access token | None; static files only |
 | Login | Cloudflare Access | None |
 
-For the private version, turn on Access for the Worker's address, then fill in your own team domain and the Access app's AUD tag in `vars` in `wrangler.jsonc`. If they're empty or wrong, the Worker turns every request away. See [Privacy and Hosting](privacy-and-hosting.md).
+For the private version, turn on Access for the Worker's address, then fill in your own team domain and the Access app's AUD tag (its audience ID, shown in the app's settings) in `vars` in `wrangler.jsonc`. If they're empty or wrong, the Worker turns every request away. See [Privacy and Hosting](privacy-and-hosting.md).

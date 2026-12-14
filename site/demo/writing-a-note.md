@@ -42,7 +42,7 @@ A note can't be named `notes`, `recipes`, `tags`, `search`, `readwise`, `highlig
 
 ## The body
 
-The rest is ordinary Markdown, with GitHub's extras: tables, task lists, and footnotes. [The Design](the-design.md) shows each one. The title is the page's only top-level heading, so sections start at `##`. A note with two or more section headings gets a numbered contents box, and on a wide screen it moves to a column beside the text. Recipes and highlights don't get one.
+The rest is ordinary Markdown, with GitHub's extras: tables, task lists, and footnotes. [The Design](the-design.md) shows each one. The title is the page's only top-level heading, so sections start at `##`. A note with two or more section headings gets a numbered contents box. Recipes and highlights don't get one.
 
 ## One idea per note
 

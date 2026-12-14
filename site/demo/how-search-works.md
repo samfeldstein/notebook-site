@@ -33,4 +33,4 @@ Readwise and other highlights are searched only when "Include all highlights" is
 
 ## The same scoring as the command line
 
-The site and [The Notes CLI](the-notes-cli.md) share one scoring file, so the same query ranks the same way in both. Why the site has no search by meaning is in [Design Decisions](design-decisions.md).
+The site shares its scoring code, in the repository's `scripts/lib/` folder, with the command-line tool I use to write the notebook, so the same query ranks the same way in both. That tool isn't published, since it needs a language model of over 100 MB and is shaped around my notebook. Why the site has no search by meaning is in [Design Decisions](design-decisions.md).

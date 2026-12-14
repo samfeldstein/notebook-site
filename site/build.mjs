@@ -1,5 +1,5 @@
 // Builds the private web version of the notebook: Markdown in, static HTML out (site/dist/).
-// Cloudflare runs it on every push to main; see the "Web version" section of scripts.md.
+// Cloudflare runs it on every push to main; the demo note "Building and Deploying" describes the setup.
 // Only files Git tracks are published, so the Git-ignored inboxes and exports never leave the Mac.
 // --public builds the public demo instead, from the sample notes in site/demo/ (which are also the
 // docs), with search engines allowed and a footer pointing to the code.
@@ -44,8 +44,8 @@ const OUT = path.resolve(option('out') ?? path.join(SITE, 'dist'));
 // Workers serves static files up to 25 MiB. Bigger attachments stay on the Mac.
 const MAX_BYTES = Number(option('max-bytes') ?? 25 * 1024 * 1024);
 
-// The two highlight sections: readwise/ (synced from Readwise) and highlights/ (saved by a separate
-// reading app from articles, PDFs, and newsletters).
+// The two highlight sections: readwise/ (synced from Readwise) and highlights/ (passages saved
+// from articles, PDFs, and newsletters).
 const READWISE = 'Readwise Highlights';
 const OTHER = 'Other Highlights';
 

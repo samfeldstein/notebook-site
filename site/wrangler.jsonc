@@ -1,5 +1,5 @@
 // The Worker that serves the notebook's web version. Cloudflare's Workers Builds deploys it on
-// every push to main. Setup steps are in the "Web version" section of scripts.md.
+// every push to main. Setup steps are in the demo note "Building and Deploying".
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "notes",

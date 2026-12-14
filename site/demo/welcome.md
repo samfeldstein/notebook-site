@@ -26,9 +26,8 @@ This is the web version of my notebook, which I keep as a folder of plain Markdo
 - [The Design](the-design.md): Engineering Pad, and everything a note can contain.
 - [Privacy and Hosting](privacy-and-hosting.md): how the real one stays private.
 - [Building and Deploying](building-and-deploying.md): running it yourself.
-- [The Notes CLI](the-notes-cli.md): the command-line tool that works alongside the site.
 - [Design Decisions](design-decisions.md): the choices behind the site, and why.
 
 ## Shared, not supported
 
-The code is public under the MIT license, free to read, copy, or adapt. I built it for my own notebook, so there's no support, and I don't accept pull requests. It expects sections (recipes, Readwise, and other highlights) that other notebooks won't share.
+The code is MIT licensed; [the repository's README](https://github.com/samfeldstein/notebook-site#shared-not-supported) covers support, pull requests, and the layout the code assumes.

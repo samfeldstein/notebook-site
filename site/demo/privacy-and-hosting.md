@@ -10,11 +10,11 @@ My real notebook is private, so the site that shows it has three layers of prote
 
 ## Only tracked files are published
 
-The build reads its file list from Git. Folders that Git ignores, such as import inboxes and data exports, can't reach the site even by accident, and a local build matches the one in the cloud.
+The build reads its file list from Git. Folders that Git ignores, such as drafts or private files, can't reach the site even by accident, and a local build matches the one in the cloud.
 
 ## A login in front
 
-The private site runs on Cloudflare Workers behind Cloudflare Access, so only I can sign in. How long a session lasts is set in Access.
+The private site runs on Cloudflare Workers behind Cloudflare Access, so only I can sign in.
 
 ## Fails closed
 

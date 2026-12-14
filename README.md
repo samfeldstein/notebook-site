@@ -4,12 +4,7 @@ A read-only website for a notebook of plain Markdown files: notes with links and
 
 Made by [Sam Feldstein](https://samfeldstein.xyz), to read a private notebook on a phone. **The live demo** is built from sample notes that double as the documentation, and it's the best place to read them: https://notebook-site.samfeldstein.workers.dev
 
-## What's interesting about it
-
-- **No framework.** One Node script and a Markdown parser build the whole site in under a second.
-- **Private by construction.** Only files Git tracks are published, so ignored folders can't leak, even by accident.
-- **Fails closed.** The private version's Cloudflare Worker checks the Access login token itself, so a gap in the setup locks everyone out instead of letting everyone in.
-- **One search, two places.** The site's browser search and the notebook's command-line tool share one scoring file, so a query ranks the same way in both.
+Its selling points, from a build with no framework to a login check that fails closed, are in [Welcome](site/demo/welcome.md).
 
 ## Shared, not supported
 
@@ -19,17 +14,7 @@ This repository is a mirror. Work happens in the private notebook, and a GitHub 
 
 ## Quick start
 
-Needs Node 22 or later.
-
-```sh
-cd site
-npm install
-node build.mjs --public
-node --test test.mjs
-npx wrangler dev --config wrangler.public.jsonc
-```
-
-The last command keeps running to serve the preview; stop it with Ctrl-C.
+Needs Node 22 or later. The commands to build, test, and preview are in [Building and Deploying](site/demo/building-and-deploying.md#build-test-and-preview).
 
 ## What's where
 
@@ -38,8 +23,6 @@ The last command keeps running to serve the preview; stop it with Ctrl-C.
 | `site/build.mjs` | The build: Markdown in, static HTML out. |
 | `site/demo/` | The sample notes, which are also the docs. Links to the site's own pages (like `/search/`) only work on the demo. |
 | `site/static/` | The stylesheet, fonts, and the small scripts for search, filters, and contents. |
-| `site/worker.js` | The private version's Cloudflare Worker, which checks the Access login token. |
+| `site/worker.js` | The private version's Cloudflare Worker, which checks the Cloudflare Access login token. |
 | `site/test.mjs` | Tests for the build and the Worker. |
-| `scripts/lib/` | Code shared with the notebook's command-line tool: front matter, links, and search scoring. |
-
-Comments in the code sometimes mention `scripts.md`, the private notebook's own documentation, which isn't published. The demo notes cover the same ground.
+| `scripts/lib/` | Code shared with the notebook's command-line tool (not published): front matter, links, and search scoring. |
