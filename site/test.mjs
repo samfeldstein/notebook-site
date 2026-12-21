@@ -600,3 +600,131 @@ test('a recipe with no steps, or with front matter that is not valid YAML, fails
   assert.match(bad.output, /recipes\/soups\/s\.md/);
   bad.cleanup();
 });
+
+test('task items render as labelled, disabled boxes, and only pages with tasks get the Reset bar and script', () => {
+  const s = site({
+    tracked: {
+      'tasks.md': note('Tasks', { body: '- [ ] Hat\n- [x] [Snacks](plain.md) and `code`\n  - [ ] Nested\n- Plain bullet\n- [ ]\n\n1. [ ] Open it.[^1]\n\n[^1]: Today.' }),
+      'loose.md': note('Loose', { body: '- [ ] One\n\n  More about one.\n\n- [x] Two' }),
+      'long.md': note('Long', { body: '## Build\n\n- [ ] Favicon\n\n## Launch\n\n- [ ] DNS' }),
+      'plain.md': note('Plain', { body: '- [Tasks](tasks.md)\n- Two' }),
+    },
+  });
+  assert.equal(s.code, 0, s.output);
+  const tasks = s.page('tasks');
+  assert.match(tasks, /<li class="task"><label><input autocomplete="off" disabled type="checkbox">Hat<\/label><\/li>/);
+  assert.match(tasks, /<li class="task"><label><input autocomplete="off" checked disabled type="checkbox"><a href="\/plain\/">Snacks<\/a> and <code>code<\/code><\/label><ul>\n<li class="task"><label><input autocomplete="off" disabled type="checkbox">Nested<\/label><\/li>/, 'a nested list stays outside the label');
+  assert.match(tasks, /<li>Plain bullet<\/li>/);
+  assert.match(tasks, /<li>\[ \]<\/li>/, 'a box with no text is a plain bullet in GFM');
+  assert.match(tasks, /<ol>\n<li class="task"><label><input autocomplete="off" disabled type="checkbox">Open it\.<sup>/, 'ordered tasks, footnote ref inside the label');
+  assert.match(s.page('loose'), /<li class="task"><p><label><input autocomplete="off" disabled type="checkbox">One<\/label><\/p>\n<p>More about one\.<\/p>/);
+  for (const id of ['tasks', 'loose', 'long']) {
+    assert.match(s.page(id), /<p class="ticks" hidden>Ticks stay on this device\. <button type="button">Reset ticks<\/button><\/p>/, id);
+    assert.match(s.page(id), /src="\/_astro\/TicksScript[^"]*\.js"/, id);
+  }
+  assert.match(s.page('long'), /src="\/_astro\/TocScript[^"]*\.js"/, 'contents and ticks load together');
+  assert.doesNotMatch(s.page('plain'), /class="ticks"|TicksScript|type="checkbox"/);
+  s.cleanup();
+});
+
+// Runs src/scripts/ticks.js against a fake page: task boxes, the Reset bar, and localStorage.
+function ticksPage(items, { url = '/hiking/', stored, storage = 'ok', bar = true } = {}) {
+  const store = new Map(stored === undefined ? [] : [[`ticks:${url}`, typeof stored === 'string' ? stored : JSON.stringify(stored)]]);
+  const boxes = items.map(([text, checked = false, shown = checked]) => {
+    const handlers = [];
+    return {
+      defaultChecked: checked, checked: shown, disabled: true,
+      parentElement: { textContent: text },
+      addEventListener: (type, f) => type === 'change' && handlers.push(f),
+      tap() { this.checked = !this.checked; handlers.forEach((f) => f()); },
+    };
+  });
+  const clicks = [];
+  const button = { addEventListener: (type, f) => type === 'click' && clicks.push(f) };
+  const page = {
+    boxes, store,
+    bar: bar ? { hidden: true, querySelector: () => button } : null,
+    reset: () => clicks.forEach((f) => f()),
+    saved: () => (store.has(`ticks:${url}`) ? JSON.parse(store.get(`ticks:${url}`)) : undefined),
+  };
+  const localStorage = {
+    getItem: (k) => { if (storage === 'full') throw new Error('denied'); return store.get(k) ?? null; },
+    setItem: (k, v) => { if (storage === 'full') throw new Error('quota'); store.set(k, String(v)); },
+    removeItem: (k) => store.delete(k),
+  };
+  const context = {
+    document: { querySelectorAll: () => boxes, querySelector: () => page.bar },
+    location: { pathname: url },
+  };
+  Object.defineProperty(context, 'localStorage', { get() { if (storage === 'blocked') throw new Error('SecurityError'); return localStorage; } });
+  const code = fs.readFileSync(path.join(path.dirname(BUILD), 'src', 'scripts', 'ticks.js'), 'utf8');
+  vm.runInNewContext(code, context);
+  return page;
+}
+
+test('ticks.js enables the boxes, shows the bar, and saves only boxes that differ from the note', () => {
+  const page = ticksPage([['Hat'], ['Water', true]]);
+  assert.deepEqual(page.boxes.map((b) => b.disabled), [false, false]);
+  assert.equal(page.bar.hidden, false);
+  assert.equal(page.saved(), undefined, 'nothing stored before a tap');
+  page.boxes[0].tap();
+  page.boxes[1].tap();
+  assert.deepEqual(page.saved(), { Hat: true, Water: false });
+  page.boxes[0].tap();
+  assert.deepEqual(page.saved(), { Water: false }, 'back to the note’s state is no longer stored');
+  page.boxes[1].tap();
+  assert.equal(page.saved(), undefined, 'an empty record is removed');
+});
+
+test('ticks.js restores saved ticks, keyed by text, and sets every box (not just saved ones)', () => {
+  const page = ticksPage([['  Water\n  bottle '], ['Hat'], ['Book', true]], { stored: { 'Water bottle': true } });
+  assert.deepEqual(page.boxes.map((b) => b.checked), [true, false, true]);
+  // A browser that restored form state on reload: boxes with no saved tick go back to the note.
+  const restored = ticksPage([['Hat', false, true], ['Book', true, false]]);
+  assert.deepEqual(restored.boxes.map((b) => b.checked), [false, true]);
+});
+
+test('ticks.js prunes saved ticks for items gone from the note or now matching it', () => {
+  const page = ticksPage([['Hat', true], ['Water']], { stored: { Hat: true, Sunscreen: true, Water: true } });
+  assert.deepEqual(page.boxes.map((b) => b.checked), [true, true]);
+  assert.deepEqual(page.saved(), { Water: true });
+});
+
+test('ticks.js tells duplicate items apart by their order', () => {
+  const page = ticksPage([['Check'], ['Check'], ['Check']], { stored: { 'Check #2': true } });
+  assert.deepEqual(page.boxes.map((b) => b.checked), [false, true, false]);
+  page.boxes[2].tap();
+  assert.deepEqual(page.saved(), { 'Check #2': true, 'Check #3': true });
+});
+
+test('ticks.js Reset puts every box back to the note and clears the record', () => {
+  const page = ticksPage([['Hat'], ['Water', true]], { stored: { Hat: true, Water: false } });
+  page.reset();
+  assert.deepEqual(page.boxes.map((b) => b.checked), [false, true]);
+  assert.equal(page.saved(), undefined);
+  page.boxes[0].tap();
+  assert.deepEqual(page.saved(), { Hat: true }, 'ticking after a reset saves again');
+});
+
+test('ticks.js keeps working without storage, and ignores a damaged record', () => {
+  for (const storage of ['blocked', 'full']) {
+    const page = ticksPage([['Hat']], { storage });
+    assert.doesNotThrow(() => page.boxes[0].tap(), storage);
+    assert.equal(page.boxes[0].checked, true);
+    assert.doesNotThrow(() => page.reset());
+    assert.equal(page.boxes[0].checked, false);
+  }
+  for (const stored of ['not json', '[true]', 'null', '{"Hat":"yes"}']) {
+    const page = ticksPage([['Hat']], { stored });
+    assert.equal(page.boxes[0].checked, false, stored);
+    page.boxes[0].tap();
+    assert.deepEqual(page.saved(), { Hat: true }, stored);
+  }
+});
+
+test('ticks.js does nothing on a page with no boxes or no bar', () => {
+  const none = ticksPage([]);
+  assert.equal(none.bar.hidden, true);
+  const noBar = ticksPage([['Hat']], { bar: false });
+  assert.equal(noBar.boxes[0].disabled, true);
+});

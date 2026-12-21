@@ -776,20 +776,37 @@ label {
 }
 
 /* Task lists: a square box replaces the bullet, wrapped lines hang under the text, and done items
-   fade and get a drafting X. */
-.prose li:has(> input[type="checkbox"], > p > input[type="checkbox"]) {
+   fade and get a drafting X. The box and its first line are a label, so the whole line toggles it
+   once src/scripts/ticks.js turns the boxes on. */
+.prose li.task {
   list-style: none;
   margin-left: calc(-1 * var(--sp-6));
   padding-left: var(--sp-6);
   text-indent: calc(-1 * var(--sp-6));
 }
 
-.prose li:has(> input[type="checkbox"], > p > input[type="checkbox"])::marker {
+.prose li.task::marker {
   content: none;
 }
 
-.prose li > input[type="checkbox"],
-.prose li > p > input[type="checkbox"] {
+.prose li.task :is(ul, ol, p + p, pre, blockquote, .table-wrap) {
+  text-indent: 0;
+}
+
+.prose li.task label {
+  display: inline;
+  font: inherit;
+  color: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.prose li.task label:has(> input:enabled) {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.prose li.task label > input {
   appearance: none;
   display: inline-block;
   width: 0.9em;
@@ -798,21 +815,55 @@ label {
   vertical-align: -0.1em;
   border: 1.5px solid var(--field-border);
   background: var(--surface);
-  /* Safari fades disabled controls; these are disabled only because the page is read-only. */
+  /* Safari fades disabled controls; without JavaScript the boxes stay disabled but shouldn't look faded. */
   opacity: 1;
+  cursor: inherit;
 }
 
-.prose li > input[type="checkbox"]:checked,
-.prose li > p > input[type="checkbox"]:checked {
+.prose li.task label > input:checked {
   background: var(--check), var(--surface);
 }
 
-.prose li:has(> input:checked, > p > input:checked) {
+.prose li.task label > input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* A ticked item fades, but not the unticked items nested under it. */
+.prose li.task label:has(> input:checked),
+.prose li.task:has(> p > label > input:checked) > :not(ul, ol) {
   color: var(--muted);
 }
 
-.prose li:has(> input[type="checkbox"]) :is(ul, ol) {
-  text-indent: 0;
+/* The note's Reset bar for ticks, under the page's title. */
+.ticks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-4);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+/* Quieter than other buttons, so a stray tap near the list is less likely to wipe it. */
+.ticks button {
+  padding: var(--sp-2) var(--sp-4);
+  border: 1.5px solid var(--field-border);
+  background: transparent;
+  color: var(--text);
+}
+
+/* In a note's title block it's a full-width cell, labelled like the others. */
+.note > .page-head .ticks {
+  grid-column: 1 / -1;
+  row-gap: 0.25rem;
+  margin: 0;
+}
+
+.note > .page-head .ticks::before {
+  content: "Checklist";
+  flex-basis: 100%;
 }
 
 /* A break within a section is a dimension line. */

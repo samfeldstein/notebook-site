@@ -28,7 +28,7 @@ Sections are numbered 1, 1.1, 1.2, and so on, like a specification, so "see 2.1"
 - A second bullet, with a [link](how-search-works.md).
 
 - [x] A finished task gets a drafting X.
-- [ ] An open task is an empty box.
+- [ ] An open task is an empty box. Tap one to tick it; ticks stay on that device, and Reset ticks in the header clears them.
 
 ### Tables
 

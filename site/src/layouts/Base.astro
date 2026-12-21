@@ -6,6 +6,7 @@ import touchIcon from '../assets/apple-touch-icon.png?url';
 import BackScript from '../components/scripts/BackScript.astro';
 import FilterScript from '../components/scripts/FilterScript.astro';
 import SearchScript from '../components/scripts/SearchScript.astro';
+import TicksScript from '../components/scripts/TicksScript.astro';
 import TocScript from '../components/scripts/TocScript.astro';
 import WakeScript from '../components/scripts/WakeScript.astro';
 import { PUBLIC, SITE_URL, AUTHOR, AUTHOR_URL, REPO } from '../lib/site.mjs';
@@ -18,7 +19,7 @@ interface Props {
   section: string;
   // Where Back goes with no history, when that isn't the section's index.
   up?: string;
-  scripts?: ('filter' | 'search' | 'toc' | 'wake')[];
+  scripts?: ('filter' | 'search' | 'ticks' | 'toc' | 'wake')[];
 }
 const { title, description, url, section, up: parent, scripts = [] } = Astro.props;
 const nav = [['notes', 'Notes'], ['recipes', 'Recipes'], ['search', 'Search']];
@@ -55,6 +56,7 @@ const up = parent ?? (!section || url === `/${section}/` ? '/' : `/${section}/`)
 <BackScript />
 {scripts.includes('filter') && <FilterScript />}
 {scripts.includes('search') && <SearchScript />}
+{scripts.includes('ticks') && <TicksScript />}
 {scripts.includes('toc') && <TocScript />}
 {scripts.includes('wake') && <WakeScript />}
 </body>

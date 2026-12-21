@@ -199,6 +199,19 @@ function load() {
       table(token) {
         return `<div class="table-wrap">${this.constructor.prototype.table.call(this, token)}</div>\n`;
       },
+      // A task item's box and first line sit in a label, which names the box and makes the whole
+      // line a tap target. The box is disabled until src/scripts/ticks.js turns it on.
+      listitem(item) {
+        if (!item.task) return false;
+        current.tasks = true;
+        const [first, ...rest] = item.tokens;
+        if (first.type === 'paragraph') return `<li class="task"><p><label>${this.parser.parseInline(first.tokens)}</label></p>\n${this.parser.parse(rest)}</li>\n`;
+        const head = rest[0]?.type === 'text' ? [first, rest.shift()] : [first];
+        return `<li class="task"><label>${this.parser.parseInline(head)}</label>${this.parser.parse(rest)}</li>\n`;
+      },
+      checkbox({ checked }) {
+        return `<input autocomplete="off"${checked ? ' checked' : ''} disabled type="checkbox">`;
+      },
       // Raw HTML in a note is almost always an example that lost its code formatting, so it shows as text.
       html(token) {
         return esc(token.text);
@@ -207,10 +220,10 @@ function load() {
   });
 
   for (const page of pages.values()) {
-    current = { file: page.file, ids: new Set(), headings: [] };
-    // marked puts a space after a task's checkbox; the stylesheet's hanging indent spaces it instead.
-    page.html = marked.parse(wikiToMarkdown(page.file, page.markdown)).replace(/(<input [^>]*type="checkbox">) /g, '$1');
+    current = { file: page.file, ids: new Set(), headings: [], tasks: false };
+    page.html = marked.parse(wikiToMarkdown(page.file, page.markdown));
     page.headings = current.headings;
+    page.tasks = current.tasks;
   }
 
   const byTitle = (a, b) => a.title.localeCompare(b.title, 'en', { sensitivity: 'base' });

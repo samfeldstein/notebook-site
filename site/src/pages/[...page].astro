@@ -16,9 +16,10 @@ const d = p.data;
 const facts = p.kind === 'recipe' ? recipeFacts(d) : [];
 const contents = p.kind === 'note' && p.headings.length >= 2;
 const by = [d.author, d.feed, d.category].filter(Boolean).join(' · ');
+const scripts = [contents && 'toc', p.kind === 'recipe' && 'wake', p.tasks && 'ticks'].filter(Boolean);
 const highlightIndex = p.kind === 'readwise' ? '/readwise/' : '/highlights/';
 ---
-<Base title={p.title} description={describe(p)} url={p.url} section={sectionOf[p.kind]} up={upOf[p.kind]} scripts={contents ? ['toc'] : p.kind === 'recipe' ? ['wake'] : []}>
+<Base title={p.title} description={describe(p)} url={p.url} section={sectionOf[p.kind]} up={upOf[p.kind]} scripts={scripts}>
 <article class={p.kind}><header class="page-head">{
   p.kind === 'note' ? (
     <Fragment><h1>{p.title}</h1>{d.summary && <p class="lede">{d.summary}</p>}<TagLinks tags={d.tags} />{(d.updated || d.created) && <p class="meta">{d.updated ? `Updated ${d.updated}` : `Created ${d.created}`}</p>}</Fragment>
@@ -27,5 +28,5 @@ const highlightIndex = p.kind === 'readwise' ? '/readwise/' : '/highlights/';
   ) : (
     <Fragment><p class="kicker"><a href={highlightIndex}>{p.kind === 'readwise' ? READWISE : OTHER}</a></p><h1>{p.title}</h1>{by && <p class="meta">{by}</p>}{d.summary && <p class="lede">{d.summary}</p>}{d.source_url && <p class="meta"><a href={d.source_url} rel="noreferrer">Original</a></p>}</Fragment>
   )
-}</header>{contents && <Toc headings={p.headings} />}<div class="prose" set:html={p.html} /><Backlinks pages={p.backlinks} /></article>
+}{p.tasks && <p class="ticks" hidden>Ticks stay on this device. <button type="button">Reset ticks</button></p>}</header>{contents && <Toc headings={p.headings} />}<div class="prose" set:html={p.html} /><Backlinks pages={p.backlinks} /></article>
 </Base>
