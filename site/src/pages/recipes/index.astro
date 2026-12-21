@@ -2,10 +2,11 @@
 // Recipes by course, with filters for tag, time, and effort (scripts/filter.js).
 import Base from '../../layouts/Base.astro';
 import { loadNotebook } from '../../lib/notebook.mjs';
-import { COURSES } from '../../lib/site.mjs';
+import { COURSES, GROCERY_NOTE } from '../../lib/site.mjs';
 import { plural, recipeFacts, courseOf, capitalize } from '../../lib/format.mjs';
 
-const { recipes } = loadNotebook();
+const { recipes, notes } = loadNotebook();
+const grocery = notes.find((n) => n.id === GROCERY_NOTE);
 const courses = [...COURSES, ...new Set(recipes.map(courseOf).filter((c) => !COURSES.includes(c)))];
 const tagCounts = new Map();
 for (const p of recipes) for (const t of p.data.tags.slice(1)) tagCounts.set(t, (tagCounts.get(t) ?? 0) + 1);
@@ -14,7 +15,7 @@ const sections = courses.map((c) => [c, recipes.filter((p) => courseOf(p) === c)
 ---
 <Base title="Recipes" description={`${plural(recipes.length, 'recipe')} by course, filtered by tag, time, and effort.`} url="/recipes/" section="recipes" scripts={['filter']}>
 <h1>Recipes</h1>
-<p class="meta">{plural(recipes.length, 'recipe')}</p>
+<p class="meta">{plural(recipes.length, 'recipe')}{grocery && <Fragment> · <a href={grocery.url}>{grocery.title}</a></Fragment>}</p>
 <form class="filters" data-filters>
 <label>Name or tag <input type="search" data-filter placeholder="Type to filter" autocomplete="off"></label>
 <label>Tag <select name="tag"><option value="">Any</option>{tags.map((t) => <option value={t}>{t} ({tagCounts.get(t)})</option>)}</select></label>

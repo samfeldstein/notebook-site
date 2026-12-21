@@ -1368,3 +1368,111 @@ label {
     border-right: 0;
   }
 }
+
+/* The Grocery List page's Add box and staples (src/scripts/grocery.js). Items added on the phone
+   look like the note's task items; staples are toggle buttons. */
+.phone-items {
+  margin: 0 0 var(--sp-3);
+  padding: 0;
+  list-style: none;
+}
+
+.phone-items li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  padding: var(--sp-1) 0;
+}
+
+.phone-items label {
+  flex: 1;
+  font: inherit;
+  color: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.phone-items input {
+  appearance: none;
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin: 0 calc(var(--sp-6) - 0.9em) 0 0;
+  vertical-align: -0.1em;
+  border: 1.5px solid var(--field-border);
+  background: var(--surface);
+}
+
+.phone-items input:checked {
+  background: var(--check), var(--surface);
+}
+
+.phone-items input:focus-visible,
+.phone-remove:focus-visible,
+.chip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.phone-items li.done label {
+  color: var(--muted);
+}
+
+.phone-remove {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font: 1.25rem var(--font-text);
+}
+
+.phone-add {
+  display: flex;
+  gap: var(--sp-3);
+}
+
+.phone-add input {
+  flex: 1;
+  min-width: 0;
+  padding: var(--sp-3);
+  border: 1.5px solid var(--field-border);
+  background: var(--surface);
+  font: 1rem var(--font-text);
+}
+
+.phone-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  margin-top: var(--sp-4);
+}
+
+.phone-tools [hidden] {
+  display: none;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.chip {
+  min-height: 2.75rem;
+  padding: var(--sp-2) var(--sp-4);
+  border: 1.5px solid var(--field-border);
+  background: var(--surface);
+  color: var(--text);
+  font: var(--fs-sm) var(--font-text);
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.chip[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}

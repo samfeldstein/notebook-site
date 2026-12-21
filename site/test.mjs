@@ -628,7 +628,7 @@ test('task items render as labelled, disabled boxes, and only pages with tasks g
 });
 
 // Runs src/scripts/ticks.js against a fake page: task boxes, the Reset bar, and localStorage.
-function ticksPage(items, { url = '/hiking/', stored, storage = 'ok', bar = true } = {}) {
+function ticksPage(items, { url = '/hiking/', stored, storage = 'ok', bar = true, epoch } = {}) {
   const store = new Map(stored === undefined ? [] : [[`ticks:${url}`, typeof stored === 'string' ? stored : JSON.stringify(stored)]]);
   const boxes = items.map(([text, checked = false, shown = checked]) => {
     const handlers = [];
@@ -643,7 +643,7 @@ function ticksPage(items, { url = '/hiking/', stored, storage = 'ok', bar = true
   const button = { addEventListener: (type, f) => type === 'click' && clicks.push(f) };
   const page = {
     boxes, store,
-    bar: bar ? { hidden: true, querySelector: () => button } : null,
+    bar: bar ? { hidden: true, querySelector: () => button, dataset: epoch ? { epoch } : {} } : null,
     reset: () => clicks.forEach((f) => f()),
     saved: () => (store.has(`ticks:${url}`) ? JSON.parse(store.get(`ticks:${url}`)) : undefined),
   };
@@ -727,4 +727,61 @@ test('ticks.js does nothing on a page with no boxes or no bar', () => {
   assert.equal(none.bar.hidden, true);
   const noBar = ticksPage([['Hat']], { bar: false });
   assert.equal(noBar.boxes[0].disabled, true);
+});
+
+test('ticks.js drops ticks saved before the note was last cleared (a new shopping trip)', () => {
+  const page = ticksPage([['Milk'], ['Eggs']], { url: '/grocery-list/', epoch: '2026-12-21T10:00:00' });
+  page.boxes[0].tap();
+  assert.deepEqual(page.saved(), { Milk: true, '@cleared': '2026-12-21T10:00:00' });
+  const same = ticksPage([['Milk'], ['Eggs']], { url: '/grocery-list/', epoch: '2026-12-21T10:00:00', stored: page.saved() });
+  assert.equal(same.boxes[0].checked, true, 'the same trip keeps its ticks');
+  const next = ticksPage([['Milk'], ['Eggs']], { url: '/grocery-list/', epoch: '2026-12-28T09:00:00', stored: page.saved() });
+  assert.equal(next.boxes[0].checked, false, 'milk added again for the next trip starts unticked');
+  assert.equal(next.saved(), undefined, 'and the old record is removed');
+  const old = ticksPage([['Milk']], { url: '/grocery-list/', epoch: '2026-12-28T09:00:00', stored: { Milk: true } });
+  assert.equal(old.boxes[0].checked, false, 'ticks saved before the note had a cleared date are dropped too');
+  const plain = ticksPage([['Hat']], { stored: { Hat: true } });
+  assert.equal(plain.boxes[0].checked, true, 'notes without a cleared date work as before');
+});
+
+test('the Grocery List note gets an offline copy and a trip stamp; the recipes index links it', () => {
+  const s = site({
+    tracked: {
+      'grocery-list.md': note('Grocery List', { body: '## To buy\n\n- [ ] Milk\n' }).replace('updated: 2026-01-01\n', 'updated: 2026-01-01\ncleared: 2026-12-21T10:00:00\n'),
+      'hiking.md': note('Hiking', { body: '- [ ] Hat\n' }),
+      'recipes/entrees/rice.md': recipe('Rice', 'entrees'),
+    },
+  });
+  assert.equal(s.code, 0, s.output);
+  assert.ok(s.has('grocery-list/sw.js'), 'the worker is published at the note\'s address');
+  const sw = fs.readFileSync(path.join(s.out, 'grocery-list/sw.js'), 'utf8');
+  assert.match(sw, /const PAGE = '\/grocery-list\/';/, 'the worker serves the note it sits beside');
+  const page = s.page('grocery-list');
+  assert.match(page, /class="ticks" data-epoch="2026-12-21T10:00:00"/);
+  const scripts = (html) => [...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(scripts(page).length > scripts(s.page('hiking')).length, 'only the grocery note registers the worker');
+  assert.doesNotMatch(s.page('hiking'), /data-epoch/);
+  assert.match(s.page('recipes'), /href="\/grocery-list\/"/);
+  s.cleanup();
+});
+
+test('phone list: add, tick, remove, staples, and copy text for Claude', async () => {
+  const pl = await import('./src/lib/phone-list.mjs');
+  let s = pl.empty();
+  s = pl.add(s, '  oat   milk ');
+  s = pl.add(s, 'Oat milk');
+  assert.deepEqual(s.items.map((i) => i.text), ['Oat milk'], 'tidied, and the same item twice is one');
+  s = pl.add(s, 'eggs');
+  s = pl.setDone(s, 'Eggs', true);
+  assert.equal(s.items.find((i) => i.text === 'Eggs').done, true);
+  assert.equal(pl.has(s, 'oat MILK'), true);
+  s = pl.remove(s, 'Oat milk');
+  assert.equal(pl.has(s, 'Oat milk'), false);
+  s = pl.add(s, '');
+  assert.equal(s.items.length, 1, 'blank adds nothing');
+  s = pl.add(s, 'Coffee');
+  assert.equal(pl.copyText(s), 'Add to my grocery list: Coffee.', 'items ticked as bought are not copied');
+  assert.equal(pl.copyText(pl.empty()), '');
+  assert.deepEqual(pl.parse('{"items":[{"text":"Milk","done":false},{"bad":1}]}').items, [{ text: 'Milk', done: false }], 'bad saved entries are skipped');
+  assert.deepEqual(pl.parse('not json'), pl.empty());
 });

@@ -18,6 +18,10 @@ export const AUTHOR_URL = 'https://samfeldstein.xyz';
 export const READWISE = 'Readwise Highlights';
 export const OTHER = 'Other Highlights';
 
+// The Grocery List note, which also gets an offline copy (public/grocery-list/sw.js, whose PAGE
+// must match) and is linked from the recipes index.
+export const GROCERY_NOTE = 'grocery-list';
+
 export const COURSES = ['breakfast', 'entrees', 'soups', 'sides', 'breads', 'desserts', 'drinks', 'sauces', 'spices'];
 // Top-level paths the site uses for its own pages. A root note with one of these ids would collide.
 export const RESERVED = ['notes', 'recipes', 'tags', 'search', 'readwise', 'highlights', 'static', '_astro', '404'];
