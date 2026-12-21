@@ -1134,6 +1134,59 @@ label {
   grid-column: 1 / -1;
 }
 
+/* The Movies page's filters: search, View, and Pick on top; the rest under More filters. */
+.movie-filters {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: var(--sp-4);
+  margin: var(--sp-5) 0 var(--sp-3);
+}
+
+.movie-filters .wide {
+  grid-column: 1 / -1;
+}
+
+/* On the narrowest phones, Pick gets its own row so View stays readable. */
+@media (max-width: 22rem) {
+  .movie-filters {
+    grid-template-columns: 1fr;
+  }
+}
+
+.movie-filters output:empty {
+  display: none;
+}
+
+.movie-filters summary {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.movie-filters .more {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-4);
+  margin-top: var(--sp-3);
+}
+
+.movie-filters label.check {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  align-self: end;
+}
+
+.movie-list li.picked {
+  outline: 2px solid var(--text);
+  outline-offset: var(--sp-1);
+}
+
+.movie-list .movie-note {
+  color: var(--text);
+}
+
 .search-form {
   display: flex;
   flex-wrap: wrap;

@@ -87,6 +87,175 @@ function internalLinks(out) {
   return found;
 }
 
+// A movie list note: its marker becomes the list from data/films.yaml (scripts/lib/films.mjs).
+const FILMS = "- title: Crazy Heart\n  year: 2009\n  watch:\n    why: See [Rio Bravo](rio-bravo.md).\n- title: Rio Bravo\n  note: rio-bravo\n  party:\n    text: ''\n";
+const LIST = note('Watch List', { body: '## Movies\n\n<!-- films: watch-never-seen (generated) -->\n\n## Party\n\n<!-- films: party (generated) -->' });
+
+test('movie list notes render their lists from data/films.yaml, only when Git tracks it', () => {
+  const s = site({ tracked: { 'data/films.yaml': FILMS, 'watch-list.md': LIST, 'rio-bravo.md': note('Rio Bravo') } });
+  assert.equal(s.code, 0, s.output);
+  const page = s.page('watch-list');
+  assert.match(page, /<li><em>Crazy Heart<\/em> \(2009\): See <a href="\/rio-bravo\/">Rio Bravo<\/a>\.<\/li>/);
+  assert.match(page, /<li><a href="\/rio-bravo\/">Rio Bravo<\/a><\/li>/);
+  assert.doesNotMatch(page, /films:/);
+  assert.match(s.page('rio-bravo'), /href="\/watch-list\/"/, 'backlink from a link in the data');
+  assert.match(fs.readFileSync(path.join(s.out, 'search-notes.json'), 'utf8'), /Crazy Heart/);
+  s.rebuild({ 'data/films.yaml': '- title: Duel\n  seen:\n    verdict: maybe\n' });
+  assert.notEqual(s.code, 0);
+  assert.match(s.output, /data\/films\.yaml: entry 1 \(Duel\): seen\.verdict should be/);
+  s.cleanup();
+  // Lists that would build empty fail instead, and a film note's retitle (checked by notes check) doesn't stop the build.
+  const u = site({ tracked: { 'watch-list.md': LIST, 'rio-bravo.md': note('Rio Bravo') }, untracked: { 'data/films.yaml': FILMS } });
+  assert.notEqual(u.code, 0);
+  assert.match(u.output, /data\/films\.yaml isn't tracked/);
+  u.rebuild({ 'data/films.yaml': `${FILMS}- title: Rio Bravo\n  party:\n    text: ''\n`, 'rio-bravo.md': note('Río Bravo') });
+  assert.equal(u.code, 0, u.output);
+  u.cleanup();
+});
+
+// The Movies page: rows built from the data, and the pure parts of its browser code.
+const { movieRows } = await import('./src/lib/movie-rows.mjs');
+const { matches, compare, choosePick, fold, DEFAULTS, stateFromSearch, searchFor, moreIsSet } = await import('./src/lib/movies.mjs');
+const MOVIE_DATA = [
+  { title: 'Crazy Heart', year: '2009', watch: { why: 'See *Badlands* and [Rio Bravo](rio-bravo.md).' }, streaming: { checked: '2026-12-03', where: 'mine', detail: 'Netflix', fix: 'checked by hand' } },
+  { title: 'Rio Bravo', year: '1959', note: 'rio-bravo', seen: { verdict: 'again', genre: 'Westerns', comment: 'Hawks.' }, favorite: { rank: '10', text: 'the best' }, party: { text: '' } },
+  { title: 'The Thing', year: '1982', favorite: { rank: '2' }, watch: { why: 'Again.', rewatch: 'yes' } },
+  { title: 'Jaws', kate: { group: 'share', text: 'summer' } },
+  { title: 'Amélie', year: '2001', seen: { verdict: 'not' }, streaming: { checked: '2026-12-03', where: 'mine' } },
+];
+const rows = () => movieRows(MOVIE_DATA, { noteUrl: (id) => (id === 'rio-bravo' ? '/rio-bravo/' : null), render: (md) => `<i>${md}</i>` });
+
+test('movie rows carry the strings the page filters by, and facts paired with what was said', () => {
+  const [crazy, rio, thing, jaws, amelie] = rows();
+  assert.equal(crazy.views, 'all want');
+  assert.equal(rio.views, 'all watched again favorite party');
+  assert.equal(thing.views, 'all rewatch watched favorite');
+  assert.equal(jaws.views, 'all watched kate');
+  assert.deepEqual([crazy.decade, jaws.decade, crazy.mine, amelie.mine, crazy.kind], ['2000', '', 'yes', '', 'movie'], 'streaming counts only for the watch list');
+  assert.equal(rio.url, '/rio-bravo/');
+  assert.equal(crazy.url, '');
+  assert.equal(thing.sort, 'thing');
+  assert.deepEqual(rio.facts.map((f) => f.label), ['Seen: watch again', 'Westerns', 'Favorite #2', 'Watch party']);
+  assert.equal(rio.facts[2].said, '<i>the best</i>');
+  assert.equal(rio.facts[3].said, '', 'empty party text says nothing');
+  assert.equal(thing.facts.find((f) => f.label.startsWith('Favorite')).label, 'Favorite #1', 'numbered by position in rank order');
+  assert.deepEqual(crazy.facts.at(-1), { label: 'On my TV: Netflix', checked: '(checked 2026-12-03; corrected by hand: checked by hand)' });
+  assert.deepEqual(crazy.notes, [{ label: 'Watch list', html: '<i>See *Badlands* and [Rio Bravo](rio-bravo.md).</i>' }]);
+  assert.equal(jaws.facts[0].label, 'With Kate: to share');
+});
+
+test('movie filters match on views, genre, decade, kind, my TV, and folded words', () => {
+  const d = (row) => ({ ...row, text: fold(`${row.title} ${row.notes.map((n) => n.html).join(' ')}`) });
+  const [crazy, rio, thing, jaws, amelie] = rows().map(d);
+  assert.deepEqual([crazy, rio, thing, jaws, amelie].map((r) => matches(r, DEFAULTS)), [true, false, false, false, false], 'default is want to watch');
+  const all = { ...DEFAULTS, view: 'all' };
+  assert.ok(matches(rio, { ...all, genre: 'Westerns', decade: '1950' }));
+  assert.ok(!matches(crazy, { ...all, genre: 'Westerns' }));
+  assert.ok(matches(crazy, { ...all, mine: true }));
+  assert.ok(!matches(rio, { ...all, mine: true }));
+  assert.ok(!matches(rio, { ...all, kind: 'tv' }));
+  assert.ok(matches(amelie, { ...all, q: 'AMELIE' }), 'accents fold');
+  assert.ok(matches(crazy, { ...all, q: 'badlands heart' }), 'every word, in any order');
+  assert.ok(!matches(crazy, { ...all, q: 'badlands jaws' }));
+  assert.ok(matches(crazy, { ...all, q: '2009' }));
+  assert.ok(matches({ ...crazy, sort: 'blade runner 2049' }, { ...all, q: '2049' }), 'a number in the title');
+  assert.ok(!matches({ ...crazy, text: `${crazy.text} added 1959-01-01` }, { ...all, q: '1959' }), 'a year matches only the film\'s year');
+  assert.equal(fold('Charlotte’s Web'), "charlotte's web");
+});
+
+test('movie sorts are total orders: yearless and unranked last, The ignored, ties by file order', () => {
+  const list = rows();
+  const order = (sort) => [...list].sort(compare(sort)).map((r) => r.title);
+  assert.deepEqual(order('title'), ['Amélie', 'Crazy Heart', 'Jaws', 'Rio Bravo', 'The Thing']);
+  assert.deepEqual(order('new'), ['Crazy Heart', 'Amélie', 'The Thing', 'Rio Bravo', 'Jaws']);
+  assert.deepEqual(order('old'), ['Rio Bravo', 'The Thing', 'Amélie', 'Crazy Heart', 'Jaws']);
+  assert.deepEqual(order('rank'), ['The Thing', 'Rio Bravo', 'Amélie', 'Crazy Heart', 'Jaws'], 'rank 2 before 10, numerically');
+  const twins = [{ sort: 'x', year: '', rank: '', i: '1' }, { sort: 'x', year: '', rank: '', i: '0' }];
+  assert.deepEqual(twins.sort(compare('title')).map((r) => r.i), ['0', '1']);
+});
+
+test('movie filters round-trip through the address, ignoring what the form does not offer', () => {
+  const options = { view: ['want', 'favorite', 'all'], genre: ['', 'Westerns'], decade: ['', '1970'], kind: ['', 'tv'], sort: ['title', 'rank'] };
+  assert.deepEqual(stateFromSearch('?view=favorite&sort=rank', options), { ...DEFAULTS, view: 'favorite', sort: 'rank' });
+  assert.deepEqual(stateFromSearch('?view=bogus&genre=Nope&decade=1970s&utm=1', options), DEFAULTS);
+  assert.deepEqual(stateFromSearch('?constructor=x&toString=y&__proto__=z', options), DEFAULTS);
+  assert.equal(stateFromSearch('?view=favorite&view=bogus', options).view, 'favorite');
+  assert.equal(stateFromSearch('?view=bogus&view=all', options).view, 'all');
+  assert.equal(stateFromSearch('?q=L%C3%A9on+x', options).q, 'Léon x');
+  assert.equal(stateFromSearch('?mine=1', options).mine, true);
+  assert.equal(stateFromSearch('?mine=true', options).mine, false);
+  assert.equal(searchFor(DEFAULTS), '');
+  assert.equal(searchFor({ ...DEFAULTS, view: 'all', q: 'two words', mine: true }), '?q=two+words&view=all&mine=1');
+  assert.equal(moreIsSet(stateFromSearch('?sort=title&genre=Nope&mine=0', options)), false, 'nothing really set');
+  assert.equal(moreIsSet(stateFromSearch('?sort=rank', options)), true);
+  const s = { ...DEFAULTS, view: 'favorite', decade: '1970', q: 'é' };
+  assert.deepEqual(stateFromSearch(searchFor(s), options), s);
+});
+
+test('pick one chooses a visible film, not the last pick when there is another', () => {
+  assert.equal(choosePick([], null, () => 0), null);
+  assert.equal(choosePick(['a'], 'a', () => 0.9), 'a');
+  assert.equal(choosePick(['a', 'b'], 'a', () => 0), 'b');
+  assert.equal(choosePick(['a', 'b', 'c'], null, () => 0.99), 'c');
+});
+
+const MOVIE_FILMS = `- title: Crazy Heart
+  year: 2009
+  watch:
+    why: "See *Badlands*, [Rio Bravo](rio-bravo.md), [a story](https://example.com/x), and x[^1] <b>."
+- title: The Zany & Furious
+  year: 2009
+  watch:
+    why: Cars.
+  streaming:
+    checked: 2026-12-03
+    where: mine
+    detail: Max
+- title: Rio Bravo
+  year: 1959
+  note: rio-bravo
+  favorite:
+    rank: 1
+    text: "[*the best*](rio-bravo.md)"
+`;
+
+test('the Movies page lists every film, renders the default view, and needs tracked data', () => {
+  const s = site({ tracked: { 'data/films.yaml': MOVIE_FILMS, 'rio-bravo.md': note('Rio Bravo') } });
+  assert.equal(s.code, 0, s.output);
+  const page = s.page('movies');
+  assert.equal([...page.matchAll(/<li [^>]*data-views=/g)].length, 3);
+  assert.match(page, /<a class="movie-title" href="\/rio-bravo\/">Rio Bravo<\/a>/);
+  assert.match(page, /<li hidden[^>]*data-views="all watched favorite"/, 'seen films start hidden');
+  assert.deepEqual([...page.matchAll(/data-i="(\d+)"/g)].map((m) => m[1]), ['0', '2', '1'], 'A to Z, The ignored');
+  assert.match(page, /<li data-i="0" data-views="all want"/);
+  assert.match(page, /2 films/);
+  assert.match(page, /The Zany &amp; Furious/);
+  assert.match(page, /See <em>Badlands<\/em>, <a href="\/rio-bravo\/">Rio Bravo<\/a>, <a href="https:\/\/example\.com\/x" rel="noreferrer">a story<\/a>, and x\[\^1\] &lt;b&gt;\./);
+  assert.match(page, /<span class="movie-fact">Favorite #1<\/span> \(<span class="movie-said"><a href="\/rio-bravo\/"><em>the best<\/em><\/a><\/span>\)/);
+  assert.match(page, /<button type="button" data-pick>/);
+  assert.match(page, /<span class="movie-fact">Want to watch<\/span> · <span class="movie-fact">On my TV: Max<\/span> <span class="movie-checked">\(checked 2026-12-03\)<\/span>/, 'the check date is kept out of the searched facts');
+  assert.match(page, /src="\/_astro\/[^"]*\.js"/);
+  assert.match(page, /<a href="\/movies\/" aria-current="page">Movies<\/a>/);
+  assert.match(s.page('rio-bravo'), /<a href="\/movies\/">Movies<\/a>/, 'nav link on every page');
+  assert.doesNotMatch(s.page('rio-bravo'), /class="backlinks"/, 'film text adds no backlinks');
+  s.rebuild({ 'data/films.yaml': '' });
+  assert.equal(s.code, 0, s.output);
+  assert.match(s.page('movies'), /No movies yet\./);
+  assert.match(s.page('movies'), /<meta name="robots" content="noindex, nofollow">/);
+  assert.doesNotMatch(s.page('rio-bravo'), /href="\/movies\/"/, 'no data, no nav link');
+  s.rebuild({ 'data/films.yaml': 'title: Duel\n' });
+  assert.notEqual(s.code, 0, 'a mapping instead of a list fails the build');
+  s.cleanup();
+  const u = site({ tracked: { 'rio-bravo.md': note('Rio Bravo') }, untracked: { 'data/films.yaml': MOVIE_FILMS } });
+  assert.equal(u.code, 0, u.output);
+  assert.match(u.page('movies'), /No movies yet\./, 'untracked data is never published');
+  u.cleanup();
+  const m = site({ tracked: { 'movies.md': note('Movies') } });
+  assert.notEqual(m.code, 0);
+  assert.match(m.output, /collide with the site's own pages/);
+  m.cleanup();
+});
+
 test('notes and recipes get separate sections', () => {
   const s = site({
     tracked: {

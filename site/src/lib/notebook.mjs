@@ -11,6 +11,8 @@ import yaml from 'js-yaml';
 import { parseNote } from '../../../scripts/lib/notes.mjs';
 import { parseLinks, relativeTarget } from '../../../scripts/lib/links.mjs';
 import { recipeMarkdown, recipeText } from '../../../scripts/lib/recipes.mjs';
+import { FILMS_FILE, LISTS, expandFilms, filmMarkers, filmProblems, loadFilmsText } from '../../../scripts/lib/films.mjs';
+import { movieRows } from './movie-rows.mjs';
 import { ROOT, MAX_BYTES, RESERVED } from './site.mjs';
 import { schemas } from './schemas.mjs';
 
@@ -108,6 +110,31 @@ function load() {
     pages.set(file, page);
   }
 
+  // The movie data, which counts only when Git tracks it, like every other file. It feeds the
+  // list notes' markers and the Movies page.
+  let films = [];
+  if (tracked.has(FILMS_FILE)) {
+    try {
+      films = loadFilmsText(yaml, fs.readFileSync(path.join(ROOT, FILMS_FILE), 'utf8'));
+    } catch (err) {
+      throw new Error(`${FILMS_FILE}: isn't valid YAML: ${err.reason ?? err.message}`);
+    }
+    // Only problems that break the lists stop the build; notes check reports the rest.
+    const problems = filmProblems(films, null, { structural: true });
+    if (problems.length) throw new Error(`${FILMS_FILE}: ${problems.slice(0, 5).join('; ')}`);
+  }
+  const listPages = [...pages.values()].filter((p) => p.kind === 'note' && filmMarkers(p.body).length);
+  if (listPages.length) {
+    // Lists that would build empty fail instead, since an empty watch list looks real on the phone.
+    if (!tracked.has(FILMS_FILE)) fail(`${FILMS_FILE} isn't tracked, so these notes' movie lists would be empty; commit it`, listPages);
+    const noteTitles = new Map([...pages.values()].filter((p) => p.kind === 'note').map((p) => [p.id, p.title]));
+    for (const page of listPages) {
+      const unknown = filmMarkers(page.body).filter((name) => !LISTS[name]);
+      if (unknown.length) throw new Error(`${page.file}: unknown movie list "${unknown[0]}" in a films marker`);
+      page.body = page.markdown = expandFilms(page.body, films, { noteTitles });
+    }
+  }
+
   const all = [...pages.values()];
   const unsafe = all.filter((p) => UNSAFE.test(p.id));
   if (unsafe.length) fail('These file names have a %, #, or ?, which the site can’t serve; rename them', unsafe);
@@ -157,7 +184,7 @@ function load() {
     const p = target.startsWith('/') ? path.posix.normalize(target.slice(1)) : path.posix.normalize(path.posix.join(path.posix.dirname(current.file), target));
     const page = pages.get(p) ?? pages.get(`${p}.md`);
     if (page) {
-      if (page.file !== current.file) (backlinks.get(page.file) ?? backlinks.set(page.file, new Set()).get(page.file)).add(current.file);
+      if (page.file !== current.file && !current.noBacklinks) (backlinks.get(page.file) ?? backlinks.set(page.file, new Set()).get(page.file)).add(current.file);
       return { href: page.url + anchor };
     }
     if (tracked.has(p) && fs.statSync(path.join(ROOT, p)).size <= MAX_BYTES) {
@@ -169,11 +196,30 @@ function load() {
     return { missing: p.endsWith('.md') || !path.posix.extname(p) ? 'Not written yet' : 'Not published' };
   }
 
+  const walkTokens = (token) => {
+    if (token.type === 'link' || token.type === 'image') Object.assign(token, resolveHref(token.href));
+  };
+  // Links, images, and raw HTML render the same in pages and in film text (the Movies page).
+  const shared = {
+    link(token) {
+      const text = this.parser.parseInline(token.tokens);
+      if (token.missing) return `<span class="missing" title="${token.missing}">${text}</span>`;
+      const external = /^(?:https?:)?\/\//i.test(token.href);
+      return `<a href="${esc(token.href)}"${token.title ? ` title="${esc(token.title)}"` : ''}${external ? ' rel="noreferrer"' : ''}>${text}</a>`;
+    },
+    image(token) {
+      if (token.missing) return `<span class="missing" title="${token.missing}">${esc(token.text || 'Image')} (${token.missing.toLowerCase()})</span>`;
+      if (/\.pdf$/i.test(token.href)) return `<a href="${esc(token.href)}">${esc(token.text || 'PDF')}</a>`;
+      return `<img src="${esc(token.href)}" alt="${esc(token.text)}" loading="lazy">`;
+    },
+    // Raw HTML in a note is almost always an example that lost its code formatting, so it shows as text.
+    html(token) {
+      return esc(token.text);
+    },
+  };
   const marked = new Marked(markedFootnote(), {
     gfm: true,
-    walkTokens(token) {
-      if (token.type === 'link' || token.type === 'image') Object.assign(token, resolveHref(token.href));
-    },
+    walkTokens,
     renderer: {
       heading({ tokens, depth }) {
         const html = this.parser.parseInline(tokens);
@@ -184,17 +230,7 @@ function load() {
         if (depth <= 3) current.headings.push({ depth, id, html: html.replace(/<[^>]*>/g, '') });
         return `<h${depth} id="${esc(id)}">${html}</h${depth}>\n`;
       },
-      link(token) {
-        const text = this.parser.parseInline(token.tokens);
-        if (token.missing) return `<span class="missing" title="${token.missing}">${text}</span>`;
-        const external = /^(?:https?:)?\/\//i.test(token.href);
-        return `<a href="${esc(token.href)}"${token.title ? ` title="${esc(token.title)}"` : ''}${external ? ' rel="noreferrer"' : ''}>${text}</a>`;
-      },
-      image(token) {
-        if (token.missing) return `<span class="missing" title="${token.missing}">${esc(token.text || 'Image')} (${token.missing.toLowerCase()})</span>`;
-        if (/\.pdf$/i.test(token.href)) return `<a href="${esc(token.href)}">${esc(token.text || 'PDF')}</a>`;
-        return `<img src="${esc(token.href)}" alt="${esc(token.text)}" loading="lazy">`;
-      },
+      ...shared,
       // Tables scroll sideways inside a wrapper, so the table itself keeps its table semantics.
       table(token) {
         return `<div class="table-wrap">${this.constructor.prototype.table.call(this, token)}</div>\n`;
@@ -212,10 +248,6 @@ function load() {
       checkbox({ checked }) {
         return `<input autocomplete="off"${checked ? ' checked' : ''} disabled type="checkbox">`;
       },
-      // Raw HTML in a note is almost always an example that lost its code formatting, so it shows as text.
-      html(token) {
-        return esc(token.text);
-      },
     },
   });
 
@@ -229,7 +261,20 @@ function load() {
   const byTitle = (a, b) => a.title.localeCompare(b.title, 'en', { sensitivity: 'base' });
   for (const page of pages.values()) page.backlinks = [...(backlinks.get(page.file) ?? [])].map((f) => pages.get(f)).sort(byTitle);
 
+  // The Movies page's rows. What Sam wrote about a film renders as inline Markdown, its links
+  // written as if from a root note, like the list notes'. An instance without the footnote
+  // extension, whose inline tokenizer fails outside a whole document, and without backlinks, since
+  // the list notes already link those pages.
+  const inline = new Marked({ gfm: true, walkTokens, renderer: shared });
+  current = { file: 'watch-list.md', ids: new Set(), headings: [], tasks: false, noBacklinks: true };
+  const movies = movieRows(films, {
+    noteUrl: (id) => pages.get(`${id}.md`)?.url ?? null,
+    render: (md) => inline.parseInline(md),
+  });
+  current = null;
+
   return {
+    movies,
     pages: all,
     notes: all.filter((p) => p.kind === 'note').sort(byTitle),
     recipes: all.filter((p) => p.kind === 'recipe').sort(byTitle),

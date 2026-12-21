@@ -24,4 +24,4 @@ export const GROCERY_NOTE = 'grocery-list';
 
 export const COURSES = ['breakfast', 'entrees', 'soups', 'sides', 'breads', 'desserts', 'drinks', 'sauces', 'spices'];
 // Top-level paths the site uses for its own pages. A root note with one of these ids would collide.
-export const RESERVED = ['notes', 'recipes', 'tags', 'search', 'readwise', 'highlights', 'static', '_astro', '404'];
+export const RESERVED = ['notes', 'recipes', 'movies', 'tags', 'search', 'readwise', 'highlights', 'static', '_astro', '404'];

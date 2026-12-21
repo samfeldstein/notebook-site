@@ -12,9 +12,12 @@
     "run_worker_first": true,
     "not_found_handling": "404-page"
   },
-  // Only the workers.dev address, which Cloudflare Access protects. No per-version preview addresses.
+  // The workers.dev address, plus a preview address for each build of a branch other than main
+  // (<version>-notes.<account>.workers.dev), so a PR can be tried before it merges. Access protects
+  // both ("All traffic" scope), and worker.js still checks Access's token on every request, so a
+  // preview address that Access doesn't cover turns everyone away instead of opening up.
   "workers_dev": true,
-  "preview_urls": false,
+  "preview_urls": true,
   "vars": {
     // From Zero Trust: the team domain (Settings > Custom Pages) and the Access app's AUD tag.
     // While these are empty, the Worker turns every request away.
