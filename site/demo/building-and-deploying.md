@@ -1,12 +1,12 @@
 ---
 title: Building and Deploying
-summary: "Build with Node in under a second, test with node --test, and deploy to Cloudflare Workers, with or without the login."
+summary: "Build with Astro in a few seconds, test with node --test, and deploy to Cloudflare Workers, with or without the login."
 tags: [docs, setup]
 created: 2026-10-27
-updated: 2026-10-28
+updated: 2026-12-20
 ---
 
-The site is one Node script with two dependencies, `marked` and `marked-footnote`. There's no framework and no bundler. It needs Node 22 or later.
+The site is built with [Astro](https://astro.build), with `marked` rendering each note's Markdown. It needs Node 22.12 or later.
 
 ## Build, test, and preview
 
@@ -19,7 +19,7 @@ node --test test.mjs
 npx wrangler dev --config wrangler.public.jsonc
 ```
 
-`--public` builds this demo from `demo/`. Without it, the build reads the notebook one folder up (not published with this code) and makes the private version. `--root=<folder>` points it at any notebook, and `--out=<folder>` changes where the pages go (`dist/` by default).
+`--public` builds this demo from `demo/`. Without it, the build reads the notebook one folder up (not published with this code) and makes the private version. `--root=<folder>` points it at any notebook, and `--out=<folder>` changes where the pages go (`dist/` by default). `build.mjs` passes these to Astro, which builds into `<folder>.next` first; the new pages replace the old ones only when the build succeeds.
 
 Each test builds a tiny notebook in a temporary folder, so a real notebook is never touched. The Worker's token check is tested with keys made up on the spot. The last command keeps running to serve the preview; stop it with Ctrl-C.
 

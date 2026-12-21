@@ -1,9 +1,9 @@
 ---
 title: Design Decisions
-summary: "The choices behind the site and why: plain Markdown as the source of truth, no framework, static pages, and word search only."
+summary: "The choices behind the site and why: plain Markdown as the source of truth, Astro around plain files, static pages, and word search only."
 tags: [docs, decisions]
 created: 2026-10-27
-updated: 2026-10-28
+updated: 2026-12-20
 ---
 
 These are the choices behind the site, and why.
@@ -12,9 +12,9 @@ These are the choices behind the site, and why.
 
 The notebook is a folder of Markdown files in Git. The site is a view of it, rebuilt on every push, and never edited directly. If the site disappeared tomorrow, nothing would be lost.
 
-## No framework
+## Astro, with the notes as they are
 
-The build is one Node script and a Markdown parser. A framework would bring upgrades, a second set of format rules, and its own ideas about content.
+The site is built with Astro, for its layouts, components, and front matter schemas. The notes stay plain Markdown files where they are: Astro reads them in place, and a small renderer keeps every link, heading, and footnote as the notebook writes it.
 
 ## Read here, work elsewhere
 

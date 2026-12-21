@@ -1,0 +1,17 @@
+---
+// Home: search, the sections, and recently updated notes.
+import Base from '../layouts/Base.astro';
+import NoteItem from '../components/NoteItem.astro';
+import { loadNotebook } from '../lib/notebook.mjs';
+import { PUBLIC, READWISE, OTHER } from '../lib/site.mjs';
+import { plural } from '../lib/format.mjs';
+
+const { notes, recipes, readwise, highlights, byTitle } = loadNotebook();
+const recent = notes.filter((p) => p.data.updated).sort((a, b) => b.data.updated.localeCompare(a.data.updated) || byTitle(a, b)).slice(0, 12);
+---
+<Base title="Notebook" description={PUBLIC ? 'A demo of a read-only website for a notebook of Markdown files.' : 'Notes, recipes, and highlights.'} url="/" section="">
+<h1 class="visually-hidden">Notebook</h1>{PUBLIC && <p class="lede">A demo notebook whose sample notes are also its docs. Start with <a href="/welcome/">Welcome</a>.</p>}<form class="search-form home" action="/search/"><label class="visually-hidden" for="q">Search</label><input id="q" type="search" name="q" placeholder="Search notes and recipes"><button>Search</button></form>
+<nav class="sections" aria-label="Sections"><a href="/notes/"><strong>Notes</strong><span>{plural(notes.length, 'note')}</span></a><a href="/recipes/"><strong>Recipes</strong><span>{plural(recipes.length, 'recipe')}</span></a><a href="/readwise/"><strong>{READWISE}</strong><span>{plural(readwise.length, 'source')}</span></a><a href="/highlights/"><strong>{OTHER}</strong><span>{plural(highlights.length, 'source')}</span></a></nav>
+<h2>Recently updated</h2>
+<ul class="list">{recent.map((p) => <NoteItem page={p} />)}</ul>
+</Base>

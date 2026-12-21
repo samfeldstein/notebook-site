@@ -3,7 +3,7 @@ title: Welcome
 summary: "What this site is: a read-only web version of my plain-Markdown notebook, shown here with sample notes that double as its docs."
 tags: [docs, start-here]
 created: 2026-10-27
-updated: 2026-10-28
+updated: 2026-12-20
 ---
 
 This is the web version of my notebook, which I keep as a folder of plain Markdown files. The real notebook is private, and I read it mostly on my phone. This copy is built from sample notes instead, and those notes are also the documentation, so browsing the site shows how it works.
@@ -11,7 +11,7 @@ This is the web version of my notebook, which I keep as a folder of plain Markdo
 ## What's interesting about it
 
 - **The files are the source of truth.** The site is a read-only view, rebuilt on every push. See [Design Decisions](design-decisions.md).
-- **No framework.** One Node script and a Markdown parser build the whole site in under a second. See [Building and Deploying](building-and-deploying.md).
+- **Built with Astro.** Layouts and components around plain Markdown files, built in a few seconds. See [Building and Deploying](building-and-deploying.md).
 - **Private by construction.** Only files Git tracks are published, and the private version checks its login token itself, so a gap in the setup locks everyone out instead of letting everyone in. See [Privacy and Hosting](privacy-and-hosting.md).
 - **One search, two places.** The site and the notebook's command-line tool share one scoring file, so a query ranks the same way in both. See [How Search Works](how-search-works.md).
 

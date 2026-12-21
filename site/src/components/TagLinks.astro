@@ -1,0 +1,6 @@
+---
+import { tagUrl } from '../lib/format.mjs';
+interface Props { tags: string[]; href?: (tag: string) => string }
+const { tags, href = tagUrl } = Astro.props;
+---
+{tags.length > 0 && <ul class="tags">{tags.map((t) => <li><a href={href(t)}>{t}</a></li>)}</ul>}

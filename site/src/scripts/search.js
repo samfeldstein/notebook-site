@@ -1,6 +1,6 @@
-// Word search, in the browser. Uses the same scoring as `notes.mjs find --words` (score.js is a copy
-// of scripts/lib/score.mjs made by the build). Readwise and highlights load only when included.
-import { scoreNote } from './score.js';
+// Word search, in the browser. Uses the same scoring as `notes.mjs find --words`, bundled in from
+// scripts/lib/score.mjs by the build. Readwise and highlights load only when included.
+import { scoreNote } from '../../../scripts/lib/score.mjs';
 
 const form = document.querySelector('[data-search]');
 const status = document.querySelector('[data-status]');

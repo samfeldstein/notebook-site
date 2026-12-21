@@ -1,0 +1,12 @@
+---
+import Base from '../../layouts/Base.astro';
+import FilterBox from '../../components/FilterBox.astro';
+import { loadNotebook } from '../../lib/notebook.mjs';
+import { noteTags } from '../../lib/tags.mjs';
+import { tagUrl } from '../../lib/format.mjs';
+
+const tags = noteTags(loadNotebook().notes);
+---
+<Base title="Tags" description="Every tag on the notes, with a count of each." url="/tags/" section="notes" scripts={['filter']}>
+<h1>Tags</h1><FilterBox label="Filter tags" /><ul class="tag-index" data-group>{tags.map((t) => <li data-item data-text={t.key}><a href={tagUrl(t.key)}>{t.name}</a> <span class="count">{t.notes.length}</span></li>)}</ul>
+</Base>

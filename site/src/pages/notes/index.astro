@@ -1,0 +1,20 @@
+---
+// Notes, A to Z, with a filter box.
+import Base from '../../layouts/Base.astro';
+import NoteItem from '../../components/NoteItem.astro';
+import FilterBox from '../../components/FilterBox.astro';
+import { loadNotebook } from '../../lib/notebook.mjs';
+import { READWISE, OTHER } from '../../lib/site.mjs';
+import { plural } from '../../lib/format.mjs';
+
+const { notes } = loadNotebook();
+const letters = [...Map.groupBy(notes, (p) => (/[a-z]/i.test(p.title[0]) ? p.title[0].toUpperCase() : '#'))];
+const letterId = (letter) => (letter === '#' ? 'other' : letter.toLowerCase());
+---
+<Base title="Notes" description={`All ${plural(notes.length, 'note')}, A to Z.`} url="/notes/" section="notes" scripts={['filter']}>
+<h1>Notes</h1>
+<p class="meta">{plural(notes.length, 'note')} · <a href="/tags/">Tags</a> · <a href="/readwise/">{READWISE}</a> · <a href="/highlights/">{OTHER}</a></p>
+<FilterBox label="Filter notes" />
+<nav class="az" aria-label="Jump to letter">{letters.map(([l]) => <a href={`#${letterId(l)}`}>{l}</a>)}</nav>
+{letters.map(([letter, list]) => <section data-group><h2 id={letterId(letter)}>{letter}</h2><ul class="list">{list.map((p) => <NoteItem page={p} />)}</ul></section>)}
+</Base>

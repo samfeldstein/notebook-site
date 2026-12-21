@@ -1,0 +1,15 @@
+---
+import Base from '../../layouts/Base.astro';
+import NoteItem from '../../components/NoteItem.astro';
+import { loadNotebook } from '../../lib/notebook.mjs';
+import { noteTags } from '../../lib/tags.mjs';
+import { plural, tagUrl } from '../../lib/format.mjs';
+
+export function getStaticPaths() {
+  return noteTags(loadNotebook().notes).map((tag) => ({ params: { tag: tag.key }, props: { tag } }));
+}
+const { tag } = Astro.props;
+---
+<Base title={`Tag: ${tag.name}`} description={`${plural(tag.notes.length, 'note')} tagged ${tag.name}.`} url={tagUrl(tag.key)} section="notes" up="/tags/">
+<p class="kicker"><a href="/tags/">Tags</a></p><h1>{tag.name}</h1><p class="meta">{plural(tag.notes.length, 'note')}</p><ul class="list">{tag.notes.map((p) => <NoteItem page={p} />)}</ul>
+</Base>

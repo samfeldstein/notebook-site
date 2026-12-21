@@ -1,0 +1,6 @@
+---
+// A note in a list: its title, and its summary when it has one. The filter box matches data-text.
+interface Props { page: any }
+const { page: p } = Astro.props;
+---
+<li data-item data-text={[p.title, ...p.data.aliases, ...p.data.tags].join(' ').toLowerCase()}><a href={p.url}>{p.title}</a>{p.data.summary && <p>{p.data.summary}</p>}</li>

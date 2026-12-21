@@ -1,0 +1,20 @@
+---
+// Search runs in the browser (scripts/search.js) over the two indexes, search-notes.json and
+// search-readwise.json. Readwise and highlights load only when included.
+import Base from '../../layouts/Base.astro';
+---
+<Base title="Search" description="Search the notes, recipes, and highlights." url="/search/" section="search" scripts={['search']}>
+<h1>Search</h1>
+<form class="search-form" data-search>
+<label class="visually-hidden" for="q">Search</label><input id="q" type="search" name="q" placeholder="Words, or alternatives like stuck|rut" autofocus><button>Search</button>
+<fieldset class="kinds"><legend class="visually-hidden">Show</legend>
+<label><input type="radio" name="kind" value="" checked> All</label>
+<label><input type="radio" name="kind" value="note"> Notes</label>
+<label><input type="radio" name="kind" value="recipe"> Recipes</label>
+<label><input type="checkbox" name="readwise" value="1"> Include all highlights</label>
+</fieldset>
+</form>
+<p class="meta" data-status></p>
+<ol class="list results" data-results></ol>
+<noscript><p>Search needs JavaScript.</p></noscript>
+</Base>

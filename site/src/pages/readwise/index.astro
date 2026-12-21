@@ -1,0 +1,16 @@
+---
+// Readwise, by category, largest first.
+import Base from '../../layouts/Base.astro';
+import FilterBox from '../../components/FilterBox.astro';
+import { loadNotebook } from '../../lib/notebook.mjs';
+import { READWISE } from '../../lib/site.mjs';
+import { plural, capitalize } from '../../lib/format.mjs';
+
+const { readwise } = loadNotebook();
+const groups = Map.groupBy(readwise, (p) => p.data.category || 'other');
+const order = [...groups.keys()].sort((a, b) => groups.get(b).length - groups.get(a).length);
+---
+<Base title={READWISE} description={`Highlights from ${plural(readwise.length, 'source')}, synced from Readwise.`} url="/readwise/" section="notes" scripts={['filter']}>
+<p class="kicker"><a href="/notes/">Notes</a></p><h1>{READWISE}</h1><p class="meta">{plural(readwise.length, 'source')}</p><FilterBox label="Filter" />
+{order.map((c) => <section data-group><h2>{capitalize(c)}</h2><ul class="list">{groups.get(c).map((p) => <li data-item data-text={[p.title, p.data.author].join(' ').toLowerCase()}><a href={p.url}>{p.title}</a>{p.data.author && <p>{p.data.author}</p>}</li>)}</ul></section>)}
+</Base>

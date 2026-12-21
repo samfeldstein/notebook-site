@@ -1,13 +1,14 @@
 // Tests for the site build and the Worker's Access check. Run with: node --test site/test.mjs
 // Each build test makes a small notebook in a temp folder, stages it with Git, and builds it
-// with --root and --out, so the real notebook is never touched.
+// with --root and --out, so the real notebook is never touched. Builds run one at a time, and two
+// test runs shouldn't run at once, since builds outside site/ share Astro's site/.astro/ folder.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import worker, { validAccessToken } from './worker.js';
 
@@ -16,7 +17,7 @@ const BUILD = path.join(path.dirname(fileURLToPath(import.meta.url)), 'build.mjs
 const note = (title, { tags = ['test'], body = '' } = {}) =>
   `---\ntitle: ${title}\nsummary: About ${title}.\ntags: [${tags.join(', ')}]\ncreated: 2026-01-01\nupdated: 2026-01-01\n---\n\n${body}\n`;
 const recipe = (title, course, tags = []) =>
-  `---\ntitle: ${title}\ncreated: 2026-01-01\ntags: [${[course, ...tags].join(', ')}]\ntotal_minutes: 30\nservings: 4\neffort: low\n---\n\n## Instructions\n\n1. Cook **1 cup rice**.[^1]\n\n[^1]: Any rice.\n`;
+  `---\ntitle: ${title}\ncreated: 2026-01-01\ntags: [${[course, ...tags].join(', ')}]\ntotal_minutes: 30\nservings: 4\neffort: low\ningredients:\n  - qty: 1 cup\n    item: rice\nequipment:\n  - Pot\nsteps:\n  - |-\n    Cook **1 cup rice**.[^1]\n---\n\n[^1]: Any rice.\n`;
 
 // Builds a site from { tracked: {path: text}, untracked: {path: text} } and returns helpers.
 function site({ tracked = {}, untracked = {} }, ...flags) {
@@ -32,17 +33,58 @@ function site({ tracked = {}, untracked = {} }, ...flags) {
   execFileSync('git', ['init', '-q'], { cwd: root });
   if (Object.keys(tracked).length) execFileSync('git', ['add', ...Object.keys(tracked)], { cwd: root });
   put(untracked);
-  let output;
-  let code = 0;
-  try {
-    output = execFileSync('node', [BUILD, `--root=${root}`, `--out=${out}`, ...flags], { encoding: 'utf8', stdio: 'pipe' });
-  } catch (err) {
-    output = `${err.stdout}${err.stderr}`;
-    code = err.status;
-  }
-  const page = (url) => fs.readFileSync(path.join(out, url, 'index.html'), 'utf8');
-  const has = (rel) => fs.existsSync(path.join(out, rel));
-  return { output, code, page, has, out, cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
+  const s = {
+    root,
+    out,
+    page: (url) => fs.readFileSync(path.join(out, url, 'index.html'), 'utf8'),
+    has: (rel) => fs.existsSync(path.join(out, rel)),
+    cleanup: () => fs.rmSync(root, { recursive: true, force: true }),
+    // Builds again into the same output, after changing files: { path: text } stages a file, { path: null } removes it.
+    rebuild(changes = {}) {
+      for (const [file, text] of Object.entries(changes)) {
+        if (text === null) execFileSync('git', ['rm', '-qf', file], { cwd: root });
+        else {
+          put({ [file]: text });
+          execFileSync('git', ['add', file], { cwd: root });
+        }
+      }
+      run();
+      return s;
+    },
+  };
+  const run = () => {
+    s.code = 0;
+    try {
+      s.output = execFileSync('node', [BUILD, `--root=${root}`, `--out=${out}`, ...flags], { encoding: 'utf8', stdio: 'pipe' });
+    } catch (err) {
+      s.output = `${err.stdout}${err.stderr}`;
+      s.code = err.status;
+    }
+  };
+  run();
+  return s;
+}
+
+// Every internal href, src, and CSS url() in a built site, with the files that use it.
+function internalLinks(out) {
+  const found = new Map();
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, e.name);
+      if (e.isDirectory()) walk(file);
+      else if (/\.(html|css)$/.test(e.name)) {
+        const text = fs.readFileSync(file, 'utf8');
+        const refs = [...text.matchAll(/(?:href|src)="([^"]+)"|url\(["']?([^"')]+)["']?\)/g)].map((m) => m[1] ?? m[2]);
+        for (const ref of refs) {
+          if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(ref)) continue;
+          const target = decodeURI(ref.replace(/[?#].*$/, ''));
+          (found.get(target) ?? found.set(target, new Set()).get(target)).add(path.relative(out, file));
+        }
+      }
+    }
+  };
+  walk(out);
+  return found;
 }
 
 test('notes and recipes get separate sections', () => {
@@ -75,7 +117,7 @@ test('links are rewritten to site addresses, with backlinks', () => {
     tracked: {
       'a.md': note('A', { body: 'See [B](b.md#part), [Soup](recipes/soups/zuppa.md), [Later](later.md), and [Web](https://example.com).' }),
       'b.md': note('B', { body: '## Part\n\nText.' }),
-      'recipes/soups/zuppa.md': recipe('Zuppa', 'soups').replace('## Instructions', 'From [A](../../a.md).\n\n## Instructions'),
+      'recipes/soups/zuppa.md': recipe('Zuppa', 'soups').replace('[^1]: Any rice.', 'From [A](../../a.md).\n\n[^1]: Any rice.'),
     },
   });
   assert.equal(s.code, 0, s.output);
@@ -96,20 +138,22 @@ test('notes with two or more headings get contents, with h3 nested under h2', ()
       'long.md': note('Long', { body: '## Admin\n\n### Domain\n\nText.\n\n## Pages\n\nText.' }),
       'short.md': note('Short', { body: '## Only\n\nText.' }),
       'mixed.md': note('Mixed', { body: '## First\n\nText.\n\n# Part\n\n## Second\n\nText.' }),
-      'recipes/soups/zuppa.md': recipe('Zuppa', 'soups').replace('## Instructions', '## Ingredients\n\n## Instructions'),
+      'recipes/soups/zuppa.md': recipe('Zuppa', 'soups').replace('\n[^1]', '\n## Serving\n\nHot.\n\n[^1]'),
     },
   });
   assert.equal(s.code, 0, s.output);
   assert.match(s.page('long'), /<nav class="toc"[^>]*><details open><summary>Contents<\/summary><ol><li><a href="#admin">Admin<\/a><ol><li><a href="#domain">Domain<\/a><\/li><\/ol><\/li><li><a href="#pages">Pages<\/a><\/li><\/ol>/);
-  assert.match(s.page('long'), /src="\/static\/toc.js\?v=[0-9a-f]{10}"/);
+  assert.match(s.page('long'), /src="\/_astro\/TocScript[^"]*\.js"/);
   assert.match(s.page('mixed'), /<ol><li><a href="#first">First<\/a><\/li><li class="unnumbered"><a href="#part">Part<\/a><\/li><li><a href="#second">Second<\/a><\/li><\/ol>/, 'only h2 entries are numbered, like the note');
-  assert.doesNotMatch(s.page('short'), /class="toc"|toc.js/);
+  assert.doesNotMatch(s.page('short'), /class="toc"|TocScript/);
   assert.doesNotMatch(s.page('recipes/soups/zuppa'), /class="toc"/, 'recipes get none');
+  assert.match(s.page('recipes/soups/zuppa'), /src="\/_astro\/WakeScript[^"]*\.js"/, 'recipes keep the screen awake');
+  assert.doesNotMatch(s.page('long') + s.page('short') + s.page('recipes'), /WakeScript/, "other pages don't");
   assert.match(s.page('long'), /<a class="back" href="\/notes\/">Back<\/a>/, 'back falls back to the section');
   assert.match(s.page('recipes/soups/zuppa'), /<a class="back" href="\/recipes\/">/);
   assert.match(s.page('notes'), /<a class="back" href="\/">/, 'a section page goes up to home');
   assert.doesNotMatch(s.page(''), /class="back"/, 'home has none');
-  assert.match(s.page('long'), /src="\/static\/back.js\?v=[0-9a-f]{10}"/);
+  assert.match(s.page('long'), /src="\/_astro\/BackScript[^"]*\.js"/);
   assert.match(s.page('tags'), /<a class="back" href="\/notes\/">/);
   assert.match(s.page('tags/test'), /<a class="back" href="\/tags\/">/, 'a tag page goes up to the tag list');
   s.cleanup();
@@ -187,13 +231,11 @@ test('Readwise wikilinks resolve, raw HTML shows as text, and search indexes spl
   const rw = JSON.parse(fs.readFileSync(path.join(s.out, 'search-readwise.json'), 'utf8'));
   assert.deepEqual(notes.map((e) => e.id), ['a']);
   assert.deepEqual(rw.map((e) => e.id), ['readwise/book']);
-  assert.ok(s.has('static/score.js'));
-  const v = (name) => s.page('search').match(new RegExp(`/static/${name}\\?v=([0-9a-f]{10})`))?.[1];
-  assert.ok(v('site.css') && v('search.js'), 'static files are linked with a content hash');
-  const search = fs.readFileSync(path.join(s.out, 'static/search.js'), 'utf8');
-  const score = fs.readFileSync(path.join(s.out, 'static/score.js'));
-  assert.match(search, new RegExp(`from './score\\.js\\?v=${createHash('sha256').update(score).digest('hex').slice(0, 10)}'`), 'search.js imports the hashed score.js');
-  assert.equal(v('search.js'), createHash('sha256').update(search).digest('hex').slice(0, 10), 'the hash is of the file as shipped');
+  const search = s.page('search');
+  const script = search.match(/src="(\/_astro\/SearchScript[^"]*\.js)"/)?.[1];
+  assert.ok(script, 'the search script is a hashed file');
+  assert.match(search, /<link rel="stylesheet" href="\/_astro\/[^"]+\.css">/, 'so is the stylesheet');
+  assert.match(fs.readFileSync(path.join(s.out, script), 'utf8'), /["']alias["']/, 'the shared scoring (scripts/lib/score.mjs) is bundled with it');
   assert.equal(s.has('_headers'), false, "the private version's Worker sets caching");
   s.cleanup();
 });
@@ -247,9 +289,10 @@ test('the Worker only serves requests with a valid Access token', async () => {
     assert.equal(ok.headers.get('X-Robots-Tag'), 'noindex, nofollow');
     assert.equal(ok.headers.get('Cache-Control'), 'private, no-cache');
     const at = async (p) => (await worker.fetch(new Request(`https://notes.example.workers.dev${p}`, { headers: { 'Cf-Access-Jwt-Assertion': await sign(good, claims) } }), env)).headers.get('Cache-Control');
-    assert.equal(await at('/static/site.css?v=abc'), 'private, max-age=31536000, immutable', 'hashed files are kept');
+    assert.equal(await at('/_astro/BackScript.astro_astro_type_script_index_0_lang.Ab1-x2.js'), 'private, max-age=31536000, immutable', 'hashed files are kept');
     assert.equal(await at('/static/fonts/a.woff2'), 'private, max-age=31536000, immutable', 'fonts are kept');
-    assert.equal(await at('/static/site.css'), 'private, no-cache', 'an unhashed file is checked each time');
+    assert.equal(await at('/static/icon.svg'), 'private, no-cache', 'an unhashed file is checked each time');
+    assert.equal(await at('/assets/photo.png'), 'private, no-cache', 'so is an attachment');
     assert.equal((await ask({ Cookie: `x=1; CF_Authorization=${await sign(good, claims)}` })).status, 200, 'cookie works too');
 
     assert.equal((await ask({})).status, 403, 'no token');
@@ -345,4 +388,215 @@ test('--public builds the demo: indexable, with a footer linking the code', () =
   assert.equal(fs.existsSync(path.join(priv.out, 'sitemap.xml')), false, 'the private version has no sitemap');
   s.cleanup();
   priv.cleanup();
+});
+
+test('every internal link, script, stylesheet, font, and icon exists in the output', () => {
+  const s = site({
+    tracked: {
+      'a.md': note('A', { body: '## One\n\n## Two\n\n![](assets/p.png) [B](b.md)' }),
+      'b.md': note('B'),
+      'assets/p.png': 'png',
+      'recipes/soups/zuppa.md': recipe('Zuppa', 'soups'),
+      'readwise/book.md': '---\ntitle: "A Book"\ncategory: books\n---\n\n> Quote.\n',
+    },
+  });
+  assert.equal(s.code, 0, s.output);
+  const missing = [...internalLinks(s.out)].filter(([target]) => {
+    const file = path.join(s.out, target);
+    return !(fs.existsSync(file) && (fs.statSync(file).isFile() || fs.existsSync(path.join(file, 'index.html'))));
+  });
+  assert.deepEqual(missing.map(([t, from]) => `${t} (from ${[...from][0]})`), []);
+  const links = [...internalLinks(s.out).keys()];
+  assert.ok(links.some((l) => l.startsWith('/static/fonts/')), 'fonts are linked from the CSS');
+  assert.ok(links.some((l) => /^\/_astro\/.+\.css$/.test(l)), 'the stylesheet is checked');
+  s.cleanup();
+});
+
+test('with no --root, --public builds the real demo notes', () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'site-demo-'));
+  const output = execFileSync('node', [BUILD, '--public', `--out=${out}`], { encoding: 'utf8', stdio: 'pipe' });
+  assert.ok(fs.existsSync(path.join(out, 'welcome', 'index.html')), output);
+  assert.match(output, /Built \d+ notes/);
+  fs.rmSync(out, { recursive: true, force: true });
+});
+
+test('ids with spaces and accents keep their folders; #, %, and ? fail the build', () => {
+  const s = site({ tracked: { 'café notes.md': note('Café Notes'), 'a.md': note('A', { body: '[Café](<café notes.md>)' }) } });
+  assert.equal(s.code, 0, s.output);
+  assert.match(s.page('café notes'), /<h1>Café Notes<\/h1>/);
+  assert.match(s.page('a'), /href="\/caf%C3%A9%20notes\/"/);
+  s.cleanup();
+  const bad = site({ tracked: { 'c#.md': note('C Sharp') } });
+  assert.equal(bad.code, 1);
+  assert.match(bad.output, /c#\.md/);
+  bad.cleanup();
+  const tag = site({ tracked: { 'a.md': note('A', { tags: ['c#'] }) } });
+  assert.equal(tag.code, 1);
+  assert.match(tag.output, /a\.md/);
+  tag.cleanup();
+});
+
+test('a failed build keeps the last good one, and a deleted note loses its page', () => {
+  const s = site({ tracked: { 'a.md': note('A'), 'b.md': note('B') } });
+  assert.equal(s.code, 0, s.output);
+  s.rebuild({ 'notes.md': note('Notes') });
+  assert.equal(s.code, 1, 'a collision fails');
+  assert.ok(s.has('a/index.html') && s.has('b/index.html'), 'the previous build is still there');
+  s.rebuild({ 'notes.md': null, 'b.md': null });
+  assert.equal(s.code, 0, s.output);
+  assert.ok(s.has('a/index.html'));
+  assert.ok(!s.has('b/index.html'), 'b is gone');
+  assert.ok(!fs.existsSync(`${s.out}.next`) && !fs.existsSync(`${s.out}.old`), 'no leftover folders');
+  s.cleanup();
+});
+
+test('an empty source_url shows no Original link', () => {
+  const s = site({ tracked: { 'readwise/book.md': '---\ntitle: "A Book"\nsource_url:\ncategory: books\n---\n\n> Quote.\n' } });
+  assert.equal(s.code, 0, s.output);
+  assert.doesNotMatch(s.page('readwise/book'), />Original</);
+  s.cleanup();
+});
+
+// Runs src/scripts/wake.js against a fake browser: document events, visibility, and navigator.wakeLock.
+function wakePage({ supported = true, throws = false } = {}) {
+  const listeners = { window: {}, document: {} };
+  const requests = [];
+  // pageshow fires on window; the rest on document.
+  const page = {
+    visibility: 'visible',
+    requests,
+    fire: (type) => (listeners[type === 'pageshow' ? 'window' : 'document'][type] ?? []).forEach((f) => f({ type })),
+    // Each request waits for the test to grant or refuse it.
+    grant: (i = requests.length - 1) => requests[i].resolve(),
+    refuse: (i = requests.length - 1) => requests[i].reject(Object.assign(new Error('no'), { name: 'NotAllowedError' })),
+    settle: () => new Promise((r) => setImmediate(r)),
+  };
+  const on = (table) => (type, f) => (listeners[table][type] ??= []).push(f);
+  const document = { addEventListener: on('document'), get visibilityState() { return page.visibility; } };
+  const navigator = supported ? {
+    wakeLock: {
+      request(kind) {
+        assert.equal(kind, 'screen');
+        if (throws) throw new TypeError('not today');
+        let resolve, reject;
+        const sentinel = { released: false };
+        const promise = new Promise((res, rej) => { resolve = () => res(sentinel); reject = rej; });
+        requests.push({ sentinel, resolve, reject });
+        return promise;
+      },
+    },
+  } : {};
+  const code = fs.readFileSync(path.join(path.dirname(BUILD), 'src', 'scripts', 'wake.js'), 'utf8');
+  vm.runInNewContext(code, { document, navigator, addEventListener: on('window') });
+  return page;
+}
+
+test('wake.js does nothing where the browser has no wake lock', () => {
+  const page = wakePage({ supported: false });
+  for (const t of ['pageshow', 'visibilitychange', 'pointerup', 'touchend', 'keydown']) page.fire(t);
+  assert.equal(page.requests.length, 0);
+});
+
+test('wake.js asks for a lock when the page shows, and not again while it holds one', async () => {
+  const page = wakePage();
+  assert.equal(page.requests.length, 0, 'nothing before the page shows');
+  page.fire('pageshow');
+  assert.equal(page.requests.length, 1);
+  page.grant();
+  await page.settle();
+  for (const t of ['pointerup', 'touchend', 'keydown', 'visibilitychange', 'pageshow']) page.fire(t);
+  assert.equal(page.requests.length, 1, 'a held lock is kept, not asked for again');
+});
+
+test('wake.js ignores a refusal and tries again on the next tap or key', async () => {
+  const rejections = [];
+  const onRejection = (e) => rejections.push(e);
+  process.on('unhandledRejection', onRejection);
+  try {
+    const page = wakePage();
+    page.fire('pageshow');
+    page.refuse();
+    await page.settle();
+    page.fire('touchend');
+    assert.equal(page.requests.length, 2, 'a tap asks again (iPhone needs one)');
+    page.refuse();
+    await page.settle();
+    page.fire('pointerup');
+    page.grant();
+    await page.settle();
+    page.fire('keydown');
+    assert.equal(page.requests.length, 3);
+    await page.settle();
+    assert.deepEqual(rejections, [], 'refusals stay quiet');
+  } finally {
+    process.off('unhandledRejection', onRejection);
+  }
+});
+
+test('wake.js takes the lock back when the page is visible again, never while hidden', async () => {
+  const page = wakePage();
+  page.fire('pageshow');
+  page.grant();
+  await page.settle();
+  page.requests[0].sentinel.released = true; // the browser lets go when the page hides
+  page.visibility = 'hidden';
+  page.fire('visibilitychange');
+  page.fire('touchend');
+  assert.equal(page.requests.length, 1, 'no request while hidden');
+  page.visibility = 'visible';
+  page.fire('visibilitychange');
+  assert.equal(page.requests.length, 2);
+  page.grant();
+  await page.settle();
+  page.requests[1].sentinel.released = true;
+  page.fire('pageshow');
+  assert.equal(page.requests.length, 3, 'a page restored from the back-forward cache asks again');
+});
+
+test('wake.js stays quiet if the request throws instead of rejecting', () => {
+  const page = wakePage({ throws: true });
+  assert.doesNotThrow(() => page.fire('pageshow'));
+  assert.doesNotThrow(() => page.fire('touchend'));
+});
+
+test('recipe pages render ingredients, equipment, and steps from front matter', () => {
+  const grouped = `---\ntitle: Cheesecake\ncreated: 2026-01-01\ntags: [desserts]\ntotal_minutes: 90\nservings: 12\neffort: high\ningredients:\n  Crust:\n    - qty: 1 1/2 cups\n      item: graham cracker crumbs\n  Filling:\n    - qty: 4 (8 oz)\n      item: packages cream cheese\n      note: softened\nequipment:\n  - 9-inch springform pan\nsteps:\n  - |-\n    Press the **1 1/2 cups graham cracker crumbs** into the pan. See [Tips](../../tips.md).[^1]\n  - |-\n    Beat the **cream cheese**: smooth.\n\n    Then rest it.\n---\n\n## Notes\n\nGood cold.\n\n[^1]: Press firmly.\n`;
+  const s = site({
+    tracked: {
+      'tips.md': note('Tips'),
+      'recipes/desserts/cheesecake.md': grouped,
+      'recipes/desserts/later.md': '---\ntitle: Later\ncreated: 2026-01-01\ntags: [desserts, placeholder]\n---\n\nSteps to come.\n',
+      'recipes/desserts/long.md': `---\ntitle: Long\ncreated: 2026-01-01\ntags: [desserts]\ningredients:\n  - item: flour\nsteps:\n${Array.from({ length: 9 }, (_, n) => `  - |-\n    Step ${n + 1}.\n`).join('')}  - |-\n    Step ten.\n\n    The tenth's second paragraph.\n---\n`,
+    },
+  });
+  assert.equal(s.code, 0, s.output);
+  const page = s.page('recipes/desserts/cheesecake');
+  const order = ['id="ingredients"', 'id="crust"', 'graham cracker crumbs</li>', 'id="filling"', '4 (8 oz) packages cream cheese, softened</li>', 'id="equipment"', '9-inch springform pan</li>', 'id="instructions"', 'id="notes"'].map((t) => page.indexOf(t));
+  assert.ok(order.every((i, n) => i > -1 && (n === 0 || i > order[n - 1])), `sections in order: ${order}`);
+  assert.match(page, /<ol>\s*<li>(<p>)?Press the <strong>1 1\/2 cups graham cracker crumbs<\/strong>/);
+  assert.match(page, /<p>Then rest it\.<\/p>\s*<\/li>/, 'a step with two paragraphs stays one list item');
+  const long = s.page('recipes/desserts/long');
+  assert.match(long, /<p>The tenth&#39;s second paragraph\.<\/p>\s*<\/li>\s*<\/ol>/, 'from step 10 on, a second paragraph stays in its step');
+  assert.match(page, /href="\/tips\/"/, 'a link in a step resolves');
+  assert.match(s.page('tips'), /Backlinks<\/h2>[\s\S]*Cheesecake/, 'and counts as a backlink');
+  assert.match(page, /Press firmly/, 'a footnote mark in a step pairs with its definition in the body');
+  assert.match(page, /href="#footnote-1"|data-footnote-ref/, 'the mark links to it');
+  assert.match(s.page('recipes/desserts/later'), /Steps to come/, 'a placeholder builds');
+  const index = JSON.parse(fs.readFileSync(path.join(s.out, 'search-notes.json'), 'utf8')).find((e) => e.id === 'recipes/desserts/cheesecake');
+  assert.match(index.body, /springform/);
+  assert.match(index.body, /graham cracker crumbs/);
+  assert.doesNotMatch(index.body, /item:|qty:/);
+  s.cleanup();
+});
+
+test('a recipe with no steps, or with front matter that is not valid YAML, fails the build', () => {
+  const nosteps = site({ tracked: { 'recipes/soups/s.md': '---\ntitle: S\ncreated: 2026-01-01\ntags: [soups]\ningredients:\n  - item: rice\n---\n\n' } });
+  assert.equal(nosteps.code, 1);
+  assert.match(nosteps.output, /recipes\/soups\/s\.md/);
+  assert.match(nosteps.output, /no steps/);
+  nosteps.cleanup();
+  const bad = site({ tracked: { 'recipes/soups/s.md': '---\ntitle: S\ntags: [soups]\ningredients:\n  - item: rice\n   x: y\n---\n\n' } });
+  assert.equal(bad.code, 1);
+  assert.match(bad.output, /recipes\/soups\/s\.md/);
+  bad.cleanup();
 });

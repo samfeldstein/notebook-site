@@ -1,0 +1,13 @@
+---
+// Contents for a note with two or more headings: h1 and h2 at the top level, h3 nested under them.
+// Long ones start collapsed, so the note itself stays near the top of the screen.
+// Only h2 entries are numbered, since only h2s are numbered in the note (see site.css).
+interface Props { headings: { depth: number; id: string; html: string }[] }
+const hs = Astro.props.headings;
+const top = [];
+for (const h of hs) {
+  if (h.depth === 3 && top.length) top.at(-1).children.push(h);
+  else top.push({ ...h, children: [] });
+}
+---
+<nav class="toc" aria-label="Contents"><details open={hs.length <= 15}><summary>Contents</summary><ol>{top.map((h) => <li class={h.depth === 2 ? undefined : 'unnumbered'}><a href={`#${h.id}`} set:html={h.html} />{h.children.length > 0 && <ol>{h.children.map((c) => <li><a href={`#${c.id}`} set:html={c.html} /></li>)}</ol>}</li>)}</ol></details></nav>

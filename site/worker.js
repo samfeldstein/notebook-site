@@ -70,9 +70,9 @@ export default {
     const response = await env.ASSETS.fetch(request);
     const headers = new Headers(response.headers);
     headers.set('X-Robots-Tag', 'noindex, nofollow');
-    // Hashed static files (?v=, see build.mjs) and fonts never change at a given URL.
+    // Astro's hashed files (/_astro/) and the fonts never change at a given URL.
     const url = new URL(request.url);
-    const lasting = url.pathname.startsWith('/static/') && (url.searchParams.has('v') || url.pathname.startsWith('/static/fonts/'));
+    const lasting = url.pathname.startsWith('/_astro/') || url.pathname.startsWith('/static/fonts/');
     headers.set('Cache-Control', lasting ? 'private, max-age=31536000, immutable' : 'private, no-cache');
     headers.set('Referrer-Policy', 'no-referrer');
     headers.set('X-Content-Type-Options', 'nosniff');

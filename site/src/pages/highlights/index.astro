@@ -1,0 +1,12 @@
+---
+// Highlights saved from articles, PDFs, and newsletters, newest first.
+import Base from '../../layouts/Base.astro';
+import { loadNotebook } from '../../lib/notebook.mjs';
+import { OTHER } from '../../lib/site.mjs';
+import { plural } from '../../lib/format.mjs';
+
+const { highlights } = loadNotebook();
+---
+<Base title={OTHER} description={`Highlights from ${plural(highlights.length, 'source')}, saved from articles, PDFs, and newsletters.`} url="/highlights/" section="notes">
+<p class="kicker"><a href="/notes/">Notes</a></p><h1>{OTHER}</h1><p class="meta">{plural(highlights.length, 'source')}, saved from articles, PDFs, and newsletters</p><ul class="list">{highlights.map((p) => <li><a href={p.url}>{p.title}</a><p>{[p.data.feed, p.data.published].filter(Boolean).join(' · ')}</p></li>)}</ul>
+</Base>

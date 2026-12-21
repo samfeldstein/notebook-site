@@ -1,0 +1,29 @@
+---
+// Recipes by course, with filters for tag, time, and effort (scripts/filter.js).
+import Base from '../../layouts/Base.astro';
+import { loadNotebook } from '../../lib/notebook.mjs';
+import { COURSES } from '../../lib/site.mjs';
+import { plural, recipeFacts, courseOf, capitalize } from '../../lib/format.mjs';
+
+const { recipes } = loadNotebook();
+const courses = [...COURSES, ...new Set(recipes.map(courseOf).filter((c) => !COURSES.includes(c)))];
+const tagCounts = new Map();
+for (const p of recipes) for (const t of p.data.tags.slice(1)) tagCounts.set(t, (tagCounts.get(t) ?? 0) + 1);
+const tags = [...tagCounts.keys()].sort((a, b) => a.localeCompare(b));
+const sections = courses.map((c) => [c, recipes.filter((p) => courseOf(p) === c)]).filter(([, list]) => list.length);
+---
+<Base title="Recipes" description={`${plural(recipes.length, 'recipe')} by course, filtered by tag, time, and effort.`} url="/recipes/" section="recipes" scripts={['filter']}>
+<h1>Recipes</h1>
+<p class="meta">{plural(recipes.length, 'recipe')}</p>
+<form class="filters" data-filters>
+<label>Name or tag <input type="search" data-filter placeholder="Type to filter" autocomplete="off"></label>
+<label>Tag <select name="tag"><option value="">Any</option>{tags.map((t) => <option value={t}>{t} ({tagCounts.get(t)})</option>)}</select></label>
+<label>Time <select name="minutes"><option value="">Any</option><option value="30">30 min or less</option><option value="45">45 min or less</option><option value="60">1 hour or less</option><option value="90">90 min or less</option></select></label>
+<label>Effort <select name="effort"><option value="">Any</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+</form>
+<p class="none" hidden>No recipes match.</p>
+{sections.map(([c, list]) => <section data-group id={c}><h2>{capitalize(c)}</h2><ul class="list">{list.map((p) => {
+  const facts = recipeFacts(p.data);
+  return <li data-item data-text={[p.title, ...p.data.tags].join(' ').toLowerCase()} data-tags={p.data.tags.join(' ')} data-minutes={p.data.total_minutes ?? ''} data-effort={p.data.effort ?? ''}><a href={p.url}>{p.title}</a>{facts.length > 0 && <p>{facts.join(' · ')}</p>}</li>;
+})}</ul></section>)}
+</Base>

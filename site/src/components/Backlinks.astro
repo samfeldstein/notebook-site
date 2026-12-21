@@ -1,0 +1,5 @@
+---
+interface Props { pages: any[] }
+const from = Astro.props.pages;
+---
+{from.length > 0 && <aside class="backlinks"><h2>Backlinks</h2><ul>{from.map((p) => <li><a href={p.url}>{p.title}</a></li>)}</ul></aside>}

@@ -1,0 +1,31 @@
+---
+// Every note, recipe, Readwise, and highlight page, at its file's path without .md.
+import Base from '../layouts/Base.astro';
+import TagLinks from '../components/TagLinks.astro';
+import Toc from '../components/Toc.astro';
+import Backlinks from '../components/Backlinks.astro';
+import { loadNotebook } from '../lib/notebook.mjs';
+import { READWISE, OTHER } from '../lib/site.mjs';
+import { recipeFacts, courseOf, describe, sectionOf, upOf } from '../lib/format.mjs';
+
+export function getStaticPaths() {
+  return loadNotebook().pages.map((page) => ({ params: { page: page.id }, props: { page } }));
+}
+const { page: p } = Astro.props;
+const d = p.data;
+const facts = p.kind === 'recipe' ? recipeFacts(d) : [];
+const contents = p.kind === 'note' && p.headings.length >= 2;
+const by = [d.author, d.feed, d.category].filter(Boolean).join(' · ');
+const highlightIndex = p.kind === 'readwise' ? '/readwise/' : '/highlights/';
+---
+<Base title={p.title} description={describe(p)} url={p.url} section={sectionOf[p.kind]} up={upOf[p.kind]} scripts={contents ? ['toc'] : p.kind === 'recipe' ? ['wake'] : []}>
+<article class={p.kind}><header class="page-head">{
+  p.kind === 'note' ? (
+    <Fragment><h1>{p.title}</h1>{d.summary && <p class="lede">{d.summary}</p>}<TagLinks tags={d.tags} />{(d.updated || d.created) && <p class="meta">{d.updated ? `Updated ${d.updated}` : `Created ${d.created}`}</p>}</Fragment>
+  ) : p.kind === 'recipe' ? (
+    <Fragment><p class="kicker"><a href={`/recipes/#${courseOf(p)}`}>{courseOf(p)}</a></p><h1>{p.title}</h1>{facts.length > 0 && <p class="facts">{facts.join(' · ')}</p>}<TagLinks tags={d.tags.slice(1)} href={(t) => `/recipes/?tag=${encodeURIComponent(t)}`} /></Fragment>
+  ) : (
+    <Fragment><p class="kicker"><a href={highlightIndex}>{p.kind === 'readwise' ? READWISE : OTHER}</a></p><h1>{p.title}</h1>{by && <p class="meta">{by}</p>}{d.summary && <p class="lede">{d.summary}</p>}{d.source_url && <p class="meta"><a href={d.source_url} rel="noreferrer">Original</a></p>}</Fragment>
+  )
+}</header>{contents && <Toc headings={p.headings} />}<div class="prose" set:html={p.html} /><Backlinks pages={p.backlinks} /></article>
+</Base>
