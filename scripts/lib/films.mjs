@@ -165,7 +165,7 @@ export function filmProblems(films, noteTitles = null, { structural = false } = 
 
 // --- generated lists ---------------------------------------------------------
 
-const escapeTitle = (s) => s.replace(/[\\*_[\]`]/g, '\\$&');
+export const escapeTitle = (s) => s.replace(/[\\*_[\]`]/g, '\\$&');
 export const sortTitle = (s) => s.toLowerCase().replace(/^(the|a|an) /, '');
 
 // The title as shown: a link to the film's note (with the note's title as text) or the plain title,

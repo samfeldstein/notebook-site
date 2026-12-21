@@ -11,6 +11,7 @@ import yaml from 'js-yaml';
 import { parseNote } from '../../../scripts/lib/notes.mjs';
 import { parseLinks, relativeTarget } from '../../../scripts/lib/links.mjs';
 import { recipeMarkdown, recipeText } from '../../../scripts/lib/recipes.mjs';
+import { BOOKS_FILE, LISTS as BOOK_LISTS, expandBooks, bookMarkers, bookProblems, loadBooksText } from '../../../scripts/lib/books.mjs';
 import { FILMS_FILE, LISTS, expandFilms, filmMarkers, filmProblems, loadFilmsText } from '../../../scripts/lib/films.mjs';
 import { movieRows } from './movie-rows.mjs';
 import { ROOT, MAX_BYTES, RESERVED } from './site.mjs';
@@ -132,6 +133,25 @@ function load() {
       const unknown = filmMarkers(page.body).filter((name) => !LISTS[name]);
       if (unknown.length) throw new Error(`${page.file}: unknown movie list "${unknown[0]}" in a films marker`);
       page.body = page.markdown = expandFilms(page.body, films, { noteTitles });
+    }
+  }
+
+  // The reading list's data, the same way: tracked or nothing, and only shape errors stop the build.
+  const bookPages = [...pages.values()].filter((p) => p.kind === 'note' && bookMarkers(p.body).length);
+  if (bookPages.length) {
+    if (!tracked.has(BOOKS_FILE)) fail(`${BOOKS_FILE} isn't tracked, so these notes' reading lists would be empty; commit it`, bookPages);
+    let books;
+    try {
+      books = loadBooksText(yaml, fs.readFileSync(path.join(ROOT, BOOKS_FILE), 'utf8'));
+    } catch (err) {
+      throw new Error(`${BOOKS_FILE}: isn't valid YAML: ${err.reason ?? err.message}`);
+    }
+    const problems = bookProblems(books, { structural: true });
+    if (problems.length) throw new Error(`${BOOKS_FILE}: ${problems.slice(0, 5).join('; ')}`);
+    for (const page of bookPages) {
+      const unknown = bookMarkers(page.body).filter((name) => !BOOK_LISTS[name]);
+      if (unknown.length) throw new Error(`${page.file}: unknown reading list "${unknown[0]}" in a books marker`);
+      page.body = page.markdown = expandBooks(page.body, books);
     }
   }
 

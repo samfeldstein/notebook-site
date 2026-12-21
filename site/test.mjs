@@ -113,6 +113,29 @@ test('movie list notes render their lists from data/films.yaml, only when Git tr
   u.cleanup();
 });
 
+// The reading list: its markers become lists from data/books.yaml (scripts/lib/books.mjs).
+const BOOKS = "- title: Rio Bravo\n  author: B.H. McCampbell\n  kind: story\n  want:\n    why: See [Rio Bravo](rio-bravo.md).\n- title: Dune\n  read:\n    date: 2026-12-01\n";
+const READING = note('Reading List', { body: '## To read\n\n<!-- books: to-read (generated) -->\n\n## To reread\n\n<!-- books: to-reread -->\n\n## Read\n\n<!-- books: read -->' });
+
+test('the reading list renders from data/books.yaml, only when Git tracks it', () => {
+  const s = site({ tracked: { 'data/books.yaml': BOOKS, 'reading-list.md': READING, 'rio-bravo.md': note('Rio Bravo') } });
+  assert.equal(s.code, 0, s.output);
+  const page = s.page('reading-list');
+  assert.match(page, /<li>&quot;Rio Bravo,&quot; B\.H\. McCampbell: See <a href="\/rio-bravo\/">Rio Bravo<\/a>\.<\/li>/);
+  assert.match(page, /<p>None yet\.<\/p>/);
+  assert.match(page, /<li><em>Dune<\/em> \(read 2026-12-01\)<\/li>/);
+  assert.doesNotMatch(page, /books:/);
+  assert.match(s.page('rio-bravo'), /href="\/reading-list\/"/, 'backlink from a link in the data');
+  s.rebuild({ 'data/books.yaml': '- title: Dune\n  kind: poem\n  read: {}\n' });
+  assert.notEqual(s.code, 0);
+  assert.match(s.output, /data\/books\.yaml: entry 1 \(Dune\): kind "poem"/);
+  s.cleanup();
+  const u = site({ tracked: { 'reading-list.md': READING }, untracked: { 'data/books.yaml': BOOKS } });
+  assert.notEqual(u.code, 0);
+  assert.match(u.output, /data\/books\.yaml isn't tracked/);
+  u.cleanup();
+});
+
 // The Movies page: rows built from the data, and the pure parts of its browser code.
 const { movieRows } = await import('./src/lib/movie-rows.mjs');
 const { matches, compare, choosePick, fold, DEFAULTS, stateFromSearch, searchFor, moreIsSet } = await import('./src/lib/movies.mjs');
