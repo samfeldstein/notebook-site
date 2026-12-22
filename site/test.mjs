@@ -427,7 +427,7 @@ test('Readwise wikilinks resolve, raw HTML shows as text, and search indexes spl
   const script = search.match(/src="(\/_astro\/SearchScript[^"]*\.js)"/)?.[1];
   assert.ok(script, 'the search script is a hashed file');
   assert.match(search, /<link rel="stylesheet" href="\/_astro\/[^"]+\.css">/, 'so is the stylesheet');
-  assert.match(fs.readFileSync(path.join(s.out, script), 'utf8'), /["']alias["']/, 'the shared scoring (scripts/lib/score.mjs) is bundled with it');
+  assert.match(fs.readFileSync(path.join(s.out, script), 'utf8'), /["'`]alias["'`]/, 'the shared scoring (scripts/lib/score.mjs) is bundled with it');
   assert.equal(s.has('_headers'), false, "the private version's Worker sets caching");
   s.cleanup();
 });

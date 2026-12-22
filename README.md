@@ -16,7 +16,7 @@ This repository is a mirror. Work happens in the private notebook, and a GitHub 
 
 ## Quick start
 
-Needs Node 22.12 or later. The commands to build, test, and preview are in [Building and Deploying](site/demo/building-and-deploying.md#build-test-and-preview).
+Needs Node 22.23.4 or later. The commands to build, test, and preview are in [Building and Deploying](site/demo/building-and-deploying.md#build-test-and-preview).
 
 ## What a notebook needs
 

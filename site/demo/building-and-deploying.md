@@ -3,10 +3,10 @@ title: Building and Deploying
 summary: "Build with Astro in a few seconds, test with node --test, and deploy to Cloudflare Workers, with or without the login."
 tags: [docs, setup]
 created: 2026-10-27
-updated: 2026-12-20
+updated: 2026-12-22
 ---
 
-The site is built with [Astro](https://astro.build), with `marked` rendering each note's Markdown. It needs Node 22.12 or later.
+The site is built with [Astro](https://astro.build), with `marked` rendering each note's Markdown. It needs Node 22.23.4 or later.
 
 ## Build, test, and preview
 
