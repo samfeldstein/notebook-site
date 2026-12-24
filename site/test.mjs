@@ -568,7 +568,7 @@ test('--public builds the demo: indexable, with a footer linking the code', () =
   const home = fs.readFileSync(path.join(s.out, 'index.html'), 'utf8');
   assert.doesNotMatch(home, /name="robots"/);
   assert.match(home, /href="\/welcome\/">Welcome/);
-  assert.match(s.page('welcome'), /class="site-foot"><p>Made by <a href="https:\/\/samfeldstein\.xyz">Sam Feldstein<\/a>.*github\.com/);
+  assert.match(s.page('welcome'), /class="site-foot"><p>Made by <a href="https:\/\/samfeldstein\.com">Sam Feldstein<\/a>.*github\.com/);
   assert.match(s.page('welcome'), /<meta name="author" content="Sam Feldstein">/);
   assert.match(home, /<h1 class="visually-hidden">Notebook<\/h1>/, 'the home page has its one h1');
   assert.match(s.page('welcome'), /<meta name="description" content="[^"]+">/);

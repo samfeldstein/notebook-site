@@ -11,7 +11,7 @@ export const MAX_BYTES = Number(env.NOTEBOOK_MAX_BYTES || 25 * 1024 * 1024);
 export const REPO = 'https://github.com/samfeldstein/notebook-site';
 export const SITE_URL = 'https://notebook-site.samfeldstein.workers.dev';
 export const AUTHOR = 'Sam Feldstein';
-export const AUTHOR_URL = 'https://samfeldstein.xyz';
+export const AUTHOR_URL = 'https://samfeldstein.com';
 
 // The two highlight sections: readwise/ (synced from Readwise) and highlights/ (passages saved
 // from articles, PDFs, and newsletters).

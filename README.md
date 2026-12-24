@@ -4,7 +4,7 @@ A read-only website for a notebook of plain Markdown files: notes with links and
 
 ![The demo's Welcome note on a desktop browser, beside a recipe on a phone](screenshot.png)
 
-Made by [Sam Feldstein](https://samfeldstein.xyz), to read a private notebook on a phone. **The live demo** is built from sample notes that double as the documentation, and it's the best place to read them: https://notebook-site.samfeldstein.workers.dev
+Made by [Sam Feldstein](https://samfeldstein.com), to read a private notebook on a phone. **The live demo** is built from sample notes that double as the documentation, and it's the best place to read them: https://notebook-site.samfeldstein.workers.dev
 
 Its selling points, from Astro around plain Markdown files to a login check that fails closed, are in [Welcome](site/demo/welcome.md).
 
