@@ -1119,23 +1119,8 @@ label {
   margin: var(--sp-5) 0;
 }
 
-.filters {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--sp-4);
-  margin: var(--sp-5) 0;
-}
-
-.filters label:first-child {
-  grid-column: 1 / -1;
-}
-
-.filters label:nth-child(2) {
-  grid-column: 1 / -1;
-}
-
-/* The filters on the Watchlist page and Reading List: search, View, and (for movies) Pick on top; the
-   rest under More filters. */
+/* The filters on the Watchlist page, Reading List, and Recipes: search and the main menus (and, for
+   movies, Pick) on top; the rest under More filters. */
 .entry-filters {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -1146,6 +1131,24 @@ label {
 
 .entry-filters .wide {
   grid-column: 1 / -1;
+}
+
+.recipe-filters {
+  grid-template-columns: 1fr 1fr;
+}
+
+/* While the boxes are taller than the screen, the count stays at the bottom of it. */
+.recipe-count {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-block: var(--sp-2);
+  background: var(--bg);
+}
+
+/* Tabbing to a box stops above the count. */
+.recipe-filters .stack input {
+  scroll-margin-bottom: 4rem;
 }
 
 /* On the narrowest phones, Pick gets its own row so View stays readable. */
@@ -1363,7 +1366,7 @@ label {
   article:not(:has(> .toc)) > *,
   .list p,
   .filter,
-  .filters {
+  .recipe-filters {
     max-width: 34rem;
   }
 

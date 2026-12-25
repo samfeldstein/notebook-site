@@ -1,27 +1,16 @@
 // Filters a list as you type. Items are [data-item] elements inside [data-group] sections; a section
-// with nothing left showing is hidden. On the recipes page, the tag, time, and effort menus filter
-// too, and ?tag= in the address picks a tag (recipe pages link their tags that way).
+// with nothing left showing is hidden. (The Recipes page has its own, lib/recipe-filters.mjs.)
 const input = document.querySelector('[data-filter]');
-const form = document.querySelector('[data-filters]');
 const items = [...document.querySelectorAll('[data-item]')];
 const groups = [...document.querySelectorAll('[data-group]')];
 const none = document.querySelector('.none');
 const az = document.querySelector('.az');
 
-const tag = new URLSearchParams(location.search).get('tag');
-if (form && tag) form.elements.tag.value = tag;
-
 function apply() {
   const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
-  const f = form?.elements;
   let shown = 0;
   for (const item of items) {
-    const d = item.dataset;
-    const ok =
-      words.every((w) => d.text.includes(w)) &&
-      (!f?.tag.value || d.tags.split(' ').includes(f.tag.value)) &&
-      (!f?.minutes.value || (d.minutes && Number(d.minutes) <= Number(f.minutes.value))) &&
-      (!f?.effort.value || d.effort === f.effort.value);
+    const ok = words.every((w) => item.dataset.text.includes(w));
     item.hidden = !ok;
     if (ok) shown++;
   }
@@ -32,6 +21,4 @@ function apply() {
 }
 
 input.addEventListener('input', apply);
-form?.addEventListener('change', apply);
-form?.addEventListener('submit', (e) => e.preventDefault());
 apply();

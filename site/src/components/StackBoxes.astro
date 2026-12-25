@@ -6,7 +6,9 @@ interface Props {
   legend: string;
   options: string[];
   usable: Set<string>;
+  // What to call an option on the page, when that isn't its value.
+  nameOf?: (option: string) => string;
 }
-const { name, legend, options, usable } = Astro.props;
+const { name, legend, options, usable, nameOf = (o) => o } = Astro.props;
 ---
-{options.length > 0 && <fieldset class="stack"><legend>{legend}</legend>{options.map((o) => <label><input type="checkbox" name={name} value={o} disabled={!usable.has(o)}> {o}</label>)}</fieldset>}
+{options.length > 0 && <fieldset class="stack"><legend>{legend}</legend>{options.map((o) => <label><input type="checkbox" name={name} value={o} disabled={!usable.has(o)}> {nameOf(o)}</label>)}</fieldset>}

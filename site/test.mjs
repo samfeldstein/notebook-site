@@ -12,6 +12,8 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { scoreNote } from '../scripts/lib/score.mjs';
 import worker, { validAccessToken } from './worker.js';
+import { init as initRecipes } from './src/lib/recipe-filters.mjs';
+import { labelsOf, labelGroups, labelName } from './src/lib/recipe-labels.mjs';
 
 const BUILD = path.join(path.dirname(fileURLToPath(import.meta.url)), 'build.mjs');
 
@@ -453,11 +455,96 @@ test('the Watchlist page lists every film, renders the default view, and needs t
   m.cleanup();
 });
 
+// Runs the Recipes page's init against a stand-in page: only what it touches.
+function recipesPage(rows, tags, search = '') {
+  let onInput;
+  let onLeave;
+  const items = rows.map((r) => ({ dataset: { minutes: '', effort: '', ...r }, hidden: false }));
+  const boxes = tags.map((value) => ({ value, checked: true, disabled: true }));
+  const picked = { textContent: 'any' };
+  const menu = (...values) => ({ value: '', options: ['', ...values].map((value) => ({ value })) });
+  const form = {
+    elements: { q: { value: 'left over' }, minutes: menu('30', '60'), effort: menu('low', 'high') },
+    querySelector: () => picked,
+    querySelectorAll: () => boxes,
+    addEventListener: (type, fn) => type === 'input' && (onInput = fn),
+  };
+  const groups = rows.map((_, i) => ({ hidden: false, querySelector: () => (items[i].hidden ? null : items[i]) }));
+  const count = {};
+  const none = {};
+  const location = { search, pathname: '/recipes/', hash: '' };
+  const history = { state: null, busy: false, replaceState: (_, __, url) => { if (history.busy) throw new Error('too often'); location.search = url.slice('/recipes/'.length); } };
+  const document = {
+    defaultView: { addEventListener: (type, fn) => type === 'pagehide' && (onLeave = fn) },
+    querySelector: (q) => ({ '[data-recipes]': form, '.entry-count': count, '.entry-none': none })[q],
+    querySelectorAll: (q) => (q === '[data-item]' ? items : groups),
+  };
+  initRecipes({ document, location, history });
+  return {
+    form, count, none, picked, location, history,
+    leave: () => onLeave(),
+    shown: () => items.filter((li) => !li.hidden).map((li) => li.dataset.title),
+    sections: () => groups.filter((g) => !g.hidden).length,
+    usable: () => boxes.filter((b) => !b.disabled).map((b) => b.value),
+    tap: (v) => ((b) => ((b.checked = !b.checked), onInput()))(boxes.find((b) => b.value === v)),
+    set: (k, v) => ((form.elements[k].value = v), onInput()),
+  };
+}
+const DISHES = [
+  { title: 'Orzo', text: 'orzo spinach cumin', tags: 'italian one-pot', minutes: '30', effort: 'low' },
+  { title: 'Zuppa', text: 'zuppa sausage spinach', tags: 'italian one-pot sausage', minutes: '60', effort: 'low' },
+  { title: 'Tacos', text: 'tacos tequila', tags: 'mexican', minutes: '30', effort: 'high' },
+  { title: 'Later', text: 'later', tags: '' },
+];
+const DISH_TAGS = ['sausage', 'italian', 'mexican', 'one-pot'];
+
+test("the Recipes page's boxes stack, turn off what would leave nothing, and stay in the address", () => {
+  const p = recipesPage(DISHES, DISH_TAGS);
+  assert.deepEqual(p.shown(), ['Orzo', 'Zuppa', 'Tacos', 'Later'], 'a control the browser restored is reset');
+  assert.deepEqual(p.usable(), DISH_TAGS);
+  assert.equal(p.picked.textContent, 'any');
+  p.tap('italian');
+  p.tap('one-pot');
+  assert.deepEqual(p.shown(), ['Orzo', 'Zuppa']);
+  assert.deepEqual(p.usable(), ['sausage', 'italian', 'one-pot']);
+  assert.equal(p.location.search, '?tag=italian&tag=one-pot');
+  assert.equal(p.picked.textContent, 'italian, one pot', "the fold names what's picked");
+  p.tap('sausage');
+  assert.deepEqual([p.shown(), p.count.textContent, p.sections()], [['Zuppa'], '1 recipe', 1]);
+  p.set('minutes', '30');
+  assert.deepEqual([p.shown(), p.count.textContent, p.none.hidden], [[], '0 recipes', false]);
+  for (const t of ['sausage', 'italian', 'one-pot']) p.tap(t);
+  assert.deepEqual(p.shown(), ['Orzo', 'Tacos'], 'a recipe with no time is never "30 min or less"');
+  p.history.busy = true;
+  p.set('effort', 'high');
+  assert.deepEqual(p.shown(), ['Tacos'], 'even when Safari refuses to change the address');
+  p.history.busy = false;
+  p.leave();
+  assert.equal(p.location.search, '?minutes=30&effort=high', 'leaving the page catches the address up');
+});
+
+test('a Recipes address brings its filters back, and a tag with no box is searched as words', () => {
+  const p = recipesPage(DISHES, DISH_TAGS, '?tag=italian&minutes=30&q=cumin+spinach');
+  assert.deepEqual([p.shown(), p.picked.textContent, p.form.elements.q.value], [['Orzo'], 'italian', 'cumin spinach']);
+  const old = recipesPage(DISHES, DISH_TAGS, '?tag=tequila');
+  assert.deepEqual([old.shown(), old.form.elements.q.value, old.picked.textContent], [['Tacos'], 'tequila', 'any']);
+});
+
+test("a recipe's boxes come from its lists and tags, grouped", () => {
+  const labels = labelsOf(['entrees', 'italian', 'curry'], ['Penne', 'Chicken broth', 'Slow cooker']);
+  assert.deepEqual(labels, ['italian', 'curry', 'pasta', 'slow-cooker'], 'broth is not chicken, and the course has no box');
+  assert.deepEqual(labelGroups([labels]).map((g) => [g.legend, ...g.options]), [['Ingredients', 'pasta'], ['Equipment', 'slow-cooker'], ['Cuisine', 'italian'], ['Other', 'curry']]);
+  assert.equal(labelName('one-pot'), 'One pot');
+  assert.deepEqual(labelsOf(['breads'], ['Ground cinnamon', 'Chopped peanuts', 'Tortilla chips']), ['cinnamon', 'peanuts', 'tortilla-chips']);
+});
+
 test('notes and recipes get separate sections', () => {
   const s = site({
     tracked: {
       'how-to-learn.md': note('How to Learn'),
-      'recipes/soups/zuppa.md': recipe('Zuppa Toscana', 'soups', ['sausage']).replace('\ntotal_minutes', '\ncuisine: [italian]\nseason: [fall, winter]\ntotal_minutes'),
+      'recipes/soups/zuppa.md': recipe('Zuppa Toscana', 'soups', ['to-try']).replace('item: rice', 'item: Italian sausages').replace('\ntotal_minutes', '\ncuisine: [italian]\nseason: [fall, winter]\ntotal_minutes'),
+      'recipes/breakfast/pancakes.md': recipe('Pancakes', 'breakfast'),
+      'recipes/breads/buns.md': recipe('Buns', 'breads', ['breakfast']),
       'recipes/CLAUDE.md': '# Recipes\n',
       'CLAUDE.md': '# Notebook\n',
     },
@@ -469,9 +556,15 @@ test('notes and recipes get separate sections', () => {
   const recipes = s.page('recipes');
   assert.match(recipes, /Zuppa Toscana/);
   assert.match(recipes, /data-minutes="30"/);
-  assert.match(recipes, /<option value="sausage">/);
-  assert.match(recipes, /<option value="winter">/, 'cuisine, season, diet, and method count as tags');
-  assert.match(s.page('recipes/soups/zuppa'), /href="\/recipes\/\?tag=italian"/);
+  const boxes = [...recipes.matchAll(/<input type="checkbox" name="tag" value="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(boxes, ['sausage', 'italian', 'fall', 'winter', 'breakfast', 'to-try'], 'from the lists, the fields, then other tags, and only what some recipe has');
+  for (const tags of ['breakfast', 'breads breakfast']) assert.ok(recipes.includes(`data-tags="${tags}"`), 'a course that is also a tag finds both');
+  assert.match(recipes, /<form[^>]* data-recipes/);
+  assert.match(recipes, /<noscript><style>\.entry-filters/);
+  assert.match(recipes, /src="\/_astro\/RecipesScript[^"]*\.js"/);
+  for (const hook of ['data-picked', 'entry-count', 'entry-none', 'data-item', 'data-group']) assert.ok(recipes.includes(hook), hook);
+  assert.match(recipes, /data-text="[^"]*italian sausages[^"]*pot/, 'words find ingredients and equipment');
+  for (const l of ['italian', 'sausage']) assert.ok(s.page('recipes/soups/zuppa').includes(`href="/recipes/?tag=${l}"`), l);
   assert.doesNotMatch(recipes, /How to Learn/);
   const zuppa = s.page('recipes/soups/zuppa');
   assert.match(zuppa, /30 min/);

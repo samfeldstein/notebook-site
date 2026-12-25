@@ -112,7 +112,7 @@ export const FIELDS = {
 };
 
 // A recipe's tags with its fields' values after them, and vegetarian for a vegan one. The CLI and the
-// site both read a recipe's tags this way, so --tag, the Recipes page's menu, and tag links find them all.
+// site both read a recipe's tags this way, so --tag, the Recipes page's boxes, and tag links find them all.
 export function recipeTags(data) {
   const values = Object.keys(FIELDS).flatMap((f) => data[f] ?? []);
   return [...new Set([...(data.tags ?? []), ...values, ...(values.includes('vegan') ? ['vegetarian'] : [])])];
@@ -173,6 +173,13 @@ export function findListed(lists, term) {
     const item = words(entry);
     return any.some((t) => hasWords(item, t) && !MADE_INTO.some((m) => hasWords(item, m.split(' ')) && !hasWords(t, m.split(' '))));
   }) ?? null;
+}
+
+// A recipe's text for word search: its body, then the kinds its lists have that it never names, so
+// "pasta" finds an orzo recipe. Only scoring uses this; the kinds aren't the recipe's own words.
+export function searchText(body, lists) {
+  const said = words(body);
+  return [body, ...Object.keys(KINDS).filter((k) => !said.includes(k) && findListed(lists, k)).map((k) => (k === 'chickpea' ? 'chickpeas' : k))].join('\n');
 }
 
 // A value, or for a quoted one only what follows its closing quote, where a " #" starts a comment.

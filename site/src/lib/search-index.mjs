@@ -1,5 +1,6 @@
 // One search index entry per page, for the search page's scoring (scripts/lib/score.mjs).
 import { WATCHLIST, expandFilms } from '../../../scripts/lib/films.mjs';
+import { searchText } from '../../../scripts/lib/recipes.mjs';
 import { recipeFacts } from './format.mjs';
 
 // The Watchlist page, which has no note: found by its old names and by anything on the watch list.
@@ -19,6 +20,6 @@ export const searchEntries = (pages) =>
       aliases: p.data.aliases,
       tags: p.data.tags,
       summary: p.kind === 'recipe' ? recipeFacts(p.data).join(' · ') : p.data.summary ?? '',
-      body: p.body,
+      body: p.kind === 'recipe' ? searchText(p.body, p.lists) : p.body,
     })),
   );

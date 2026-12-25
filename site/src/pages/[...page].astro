@@ -7,6 +7,7 @@ import Toc from '../components/Toc.astro';
 import Backlinks from '../components/Backlinks.astro';
 import { loadNotebook } from '../lib/notebook.mjs';
 import { READWISE, OTHER } from '../lib/site.mjs';
+import { labelsOf } from '../lib/recipe-labels.mjs';
 import { recipeFacts, courseOf, describe, sectionOf, upOf } from '../lib/format.mjs';
 
 export function getStaticPaths() {
@@ -29,7 +30,7 @@ const highlightIndex = p.kind === 'readwise' ? '/readwise/' : '/highlights/';
   p.kind === 'note' ? (
     <Fragment><h1>{p.title}</h1>{d.summary && <p class="lede">{d.summary}</p>}<TagLinks tags={d.tags} />{(d.updated || d.created) && <p class="meta">{d.updated ? `Updated ${d.updated}` : `Created ${d.created}`}</p>}</Fragment>
   ) : p.kind === 'recipe' ? (
-    <Fragment><p class="kicker"><a href={`/recipes/#${courseOf(p)}`}>{courseOf(p)}</a></p><h1>{p.title}</h1>{facts.length > 0 && <p class="facts">{facts.join(' · ')}</p>}<TagLinks tags={d.tags.slice(1)} href={(t) => `/recipes/?tag=${encodeURIComponent(t)}`} /></Fragment>
+    <Fragment><p class="kicker"><a href={`/recipes/#${courseOf(p)}`}>{courseOf(p)}</a></p><h1>{p.title}</h1>{facts.length > 0 && <p class="facts">{facts.join(' · ')}</p>}<TagLinks tags={labelsOf(d.tags, p.lists)} href={(t) => `/recipes/?tag=${encodeURIComponent(t)}`} /></Fragment>
   ) : (
     <Fragment><p class="kicker"><a href={highlightIndex}>{p.kind === 'readwise' ? READWISE : OTHER}</a></p><h1>{p.title}</h1>{by && <p class="meta">{by}</p>}{d.summary && <p class="lede">{d.summary}</p>}{d.source_url && <p class="meta"><a href={d.source_url} rel="noreferrer">Original</a></p>}</Fragment>
   )
