@@ -101,6 +101,80 @@ export function recipeMarkdown(data, body) {
   return `${out.join('\n')}\n${body}`;
 }
 
+// The categories with their own front matter field, each an inline list of these values only, so
+// spellings can't drift. A recipe leaves out a field with nothing that fits. Add a new value here first.
+export const FIELDS = {
+  cuisine: ['indian', 'italian', 'jewish', 'mexican', 'thai'],
+  season: ['spring', 'summer', 'fall', 'winter'],
+  holiday: ['passover', 'thanksgiving', 'christmas'],
+  diet: ['vegetarian', 'vegan'],
+  method: ['no-bake', 'one-pot'],
+};
+
+// A recipe's tags with its fields' values after them, and vegetarian for a vegan one. The CLI and the
+// site both read a recipe's tags this way, so --tag, the Recipes page's menu, and tag links find them all.
+export function recipeTags(data) {
+  const values = Object.keys(FIELDS).flatMap((f) => data[f] ?? []);
+  return [...new Set([...(data.tags ?? []), ...values, ...(values.includes('vegan') ? ['vegetarian'] : [])])];
+}
+
+const RECIPE_FRONT_MATTER = ['title', 'aliases', 'created', 'tags', ...Object.keys(FIELDS), 'total_minutes', 'servings', 'effort', 'source', ...RECIPE_KEYS];
+
+// What's wrong with a recipe's fields: a value not in the list, a value left in tags, or a misspelled key.
+// Only check runs this; the site doesn't, because a typo here shouldn't stop a build.
+export function recipeFieldProblems(data) {
+  const problems = Object.keys(data).filter((k) => !RECIPE_FRONT_MATTER.includes(k)).map((k) => `unknown front matter key "${k}"`);
+  for (const [field, allowed] of Object.entries(FIELDS)) {
+    if (field in data && (!Array.isArray(data[field]) || !data[field].length)) problems.push(`${field} should be a list, like ${field}: [${allowed[0]}], or left out`);
+    for (const value of [data[field] ?? []].flat()) if (!allowed.includes(value)) problems.push(`${field} "${value}" isn't one of ${allowed.join(', ')}; to add it, put it in FIELDS in scripts/lib/recipes.mjs`);
+    for (const tag of [data.tags ?? []].flat()) if (allowed.includes(tag)) problems.push(`"${tag}" goes in ${field}, not tags`);
+  }
+  return problems;
+}
+
+// What a recipe lists: every ingredient's item and every piece of equipment, without amounts or notes.
+export function recipeLists(text) {
+  const out = [];
+  let key = null;
+  for (const line of recipeLines(text)) {
+    const top = line.match(/^([A-Za-z_]+):/);
+    if (top) key = top[1];
+    const value = key === 'ingredients' ? line.match(/^\s*(?:- )?item:\s*(.+)$/)?.[1] : key === 'equipment' ? line.match(/^\s*- (.+)$/)?.[1] : null;
+    if (value) out.push(unquote(value.trim()));
+  }
+  return out;
+}
+
+// Kinds whose members are often listed by their own names.
+const KINDS = {
+  pasta: ['pasta', 'penne', 'rigatoni', 'spaghetti', 'linguine', 'fettuccine', 'macaroni', 'lasagna noodle', 'orzo'],
+  cheese: ['cheese', 'cheddar', 'parmesan', 'mozzarella', 'monterey jack', 'havarti', 'fontina', 'feta', 'gruyere', 'provolone', 'ricotta'],
+  chickpea: ['chickpea', 'garbanzo'],
+  chocolate: ['chocolate', 'cocoa'],
+};
+// What an ingredient is made into that isn't the ingredient: chicken broth isn't chicken. Kept short on
+// purpose: find prints what it matched, so a wrong match shows, but a recipe left out doesn't.
+const MADE_INTO = ['broth', 'stock', 'bouillon', 'starch', 'syrup', 'pasta water'];
+
+// Lowercase words with plain plurals made singular, so "Potatoes" and "potato" are the same.
+const words = (t) =>
+  t.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => w.replace(/^leaves$/, 'leaf').replace(/oes$/, 'o').replace(/ies$/, 'y').replace(/([^s])s$/, '$1'));
+const hasWords = (item, wanted) => wanted.every((w) => item.includes(w));
+
+// The first thing in a recipe's lists that is the term, or null. Each of the term's words has to be
+// there as a whole word, in any order, so "chicken thighs" finds "chicken breasts or thighs". A term
+// can list alternatives with |, as in "penne|orzo".
+export function findListed(lists, term) {
+  const wanted = term.split('|').map(words).filter((t) => t.length);
+  // "parmesan cheese" is often listed as just "Parmesan".
+  const cheeses = KINDS.cheese.slice(1).map(words);
+  const any = wanted.map((t) => (cheeses.some((c) => hasWords(t, c)) ? t.filter((w) => w !== 'cheese') : t)).flatMap((t) => KINDS[t.join(' ')]?.map(words) ?? [t]);
+  return lists.find((entry) => {
+    const item = words(entry);
+    return any.some((t) => hasWords(item, t) && !MADE_INTO.some((m) => hasWords(item, m.split(' ')) && !hasWords(t, m.split(' '))));
+  }) ?? null;
+}
+
 // A value, or for a quoted one only what follows its closing quote, where a " #" starts a comment.
 const afterQuotes = (v) => v.match(/^"(?:[^"\\]|\\.)*"(.*)$|^'(?:[^']|'')*'(.*)$/)?.slice(1).find((r) => r !== undefined) ?? v;
 
@@ -159,6 +233,7 @@ export function recipeRawProblems(text) {
     const top = line.match(/^([A-Za-z_]+):/);
     if (top) {
       key = top[1];
+      if (/:\s*[[{]/.test(line)) problems.push(`${key} should be one item per line, not on one line`);
       continue;
     }
     if (key === 'steps') {

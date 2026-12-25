@@ -2,7 +2,7 @@
 // build with its file and field. Unknown keys are allowed, except in an ingredient. Values are
 // strings: notes are read by scripts/lib/notes.mjs, and recipes as YAML with every value a string.
 import { z } from 'astro/zod';
-import { recipeProblems } from '../../../scripts/lib/recipes.mjs';
+import { FIELDS, recipeProblems } from '../../../scripts/lib/recipes.mjs';
 
 const text = z.string().optional();
 const list = z.array(z.string()).default([]);
@@ -15,6 +15,8 @@ export const schemas = {
     .object({
       ...common,
       created: text,
+      // Any value builds; check holds them to the lists in FIELDS.
+      ...Object.fromEntries(Object.keys(FIELDS).map((f) => [f, z.union([z.string(), z.array(z.string())]).optional()])),
       total_minutes: text,
       servings: text,
       effort: z.enum(['low', 'medium', 'high']).optional(),

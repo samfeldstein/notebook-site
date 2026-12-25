@@ -457,7 +457,7 @@ test('notes and recipes get separate sections', () => {
   const s = site({
     tracked: {
       'how-to-learn.md': note('How to Learn'),
-      'recipes/soups/zuppa.md': recipe('Zuppa Toscana', 'soups', ['sausage']),
+      'recipes/soups/zuppa.md': recipe('Zuppa Toscana', 'soups', ['sausage']).replace('\ntotal_minutes', '\ncuisine: [italian]\nseason: [fall, winter]\ntotal_minutes'),
       'recipes/CLAUDE.md': '# Recipes\n',
       'CLAUDE.md': '# Notebook\n',
     },
@@ -470,6 +470,8 @@ test('notes and recipes get separate sections', () => {
   assert.match(recipes, /Zuppa Toscana/);
   assert.match(recipes, /data-minutes="30"/);
   assert.match(recipes, /<option value="sausage">/);
+  assert.match(recipes, /<option value="winter">/, 'cuisine, season, diet, and method count as tags');
+  assert.match(s.page('recipes/soups/zuppa'), /href="\/recipes\/\?tag=italian"/);
   assert.doesNotMatch(recipes, /How to Learn/);
   const zuppa = s.page('recipes/soups/zuppa');
   assert.match(zuppa, /30 min/);

@@ -10,7 +10,7 @@ import markedFootnote from 'marked-footnote';
 import yaml from 'js-yaml';
 import { parseNote } from '../../../scripts/lib/notes.mjs';
 import { WATCHLIST_FILE, parseLinks, relativeTarget } from '../../../scripts/lib/links.mjs';
-import { recipeMarkdown, recipeText } from '../../../scripts/lib/recipes.mjs';
+import { recipeMarkdown, recipeText, recipeTags } from '../../../scripts/lib/recipes.mjs';
 import { BOOKS_FILE, LISTS as BOOK_LISTS, WHOLE_LIST, expandBooks, withoutWholeList, bookMarkers, bookProblems, loadBooksText } from '../../../scripts/lib/books.mjs';
 import { FILMS_FILE, LISTS, WATCHLIST, expandFilms, filmMarkers, filmProblems, loadFilmsText } from '../../../scripts/lib/films.mjs';
 import { bookRows } from './book-rows.mjs';
@@ -105,6 +105,7 @@ function load() {
       const issue = result.error.issues[0];
       throw new Error(issue.path.length ? `${file}: front matter field "${issue.path.join('.')}" ${issue.message}` : `${file}: ${issue.message}`);
     }
+    if (kind === 'recipe') result.data.tags = recipeTags(result.data);
     const page = { file, id, kind, url: pageUrl(id), data: result.data, body: parsed.body, markdown: parsed.body, title: result.data.title };
     // A recipe renders as one document made from its front matter and body; search sees the same text
     // as the notes CLI.
