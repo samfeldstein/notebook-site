@@ -43,15 +43,24 @@ export function parseLinks(text) {
   return links.sort((a, b) => a.index - b.index);
 }
 
+// The watch list is a page on the site, not a file (WATCHLIST in films.mjs), so a link to it is its
+// address there, from any folder: [Watchlist](/watchlist/), or /watchlist/?view=rewatch. In file
+// lists it goes by the name it would have as a note.
+export const WATCHLIST_FILE = 'watchlist.md';
+const WATCHLIST_URL = '/watchlist/';
+export const isWatchlistUrl = (target) => target.split('?')[0] === WATCHLIST_URL;
+
 // The notebook-relative path a link points at, before checking that the file exists.
 // Markdown links are relative to the linking note's folder; wikilinks name a note or file anywhere.
 export function linkPath(link, fromFile) {
   if (link.kind === 'wiki') return link.target.replace(/^\.?\//, '');
+  if (isWatchlistUrl(link.target)) return WATCHLIST_FILE;
   return path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), link.target));
 }
 
 // A path written the way a Markdown link needs it: relative to the linking note, wrapped in <> if it has spaces.
 export function relativeTarget(fromFile, toFile) {
+  if (toFile === WATCHLIST_FILE) return WATCHLIST_URL;
   const rel = path.posix.relative(path.posix.dirname(fromFile), toFile) || path.posix.basename(toFile);
   return /[\s()<>]/.test(rel) ? `<${rel}>` : rel;
 }

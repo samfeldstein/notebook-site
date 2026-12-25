@@ -10,6 +10,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { scoreNote } from '../scripts/lib/score.mjs';
 import worker, { validAccessToken } from './worker.js';
 
 const BUILD = path.join(path.dirname(fileURLToPath(import.meta.url)), 'build.mjs');
@@ -89,23 +90,23 @@ function internalLinks(out) {
 
 // A movie list note: its marker becomes the list from data/films.yaml (scripts/lib/films.mjs).
 const FILMS = "- title: Crazy Heart\n  year: 2009\n  watch:\n    why: See [Rio Bravo](rio-bravo.md).\n- title: Rio Bravo\n  note: rio-bravo\n  party:\n    text: ''\n";
-const LIST = note('Watch List', { body: '## Movies\n\n<!-- films: watch-never-seen (generated) -->\n\n## Party\n\n<!-- films: party (generated) -->' });
+const LIST = note('Film Lists', { body: '## Movies\n\n<!-- films: watch-never-seen (generated) -->\n\n## Party\n\n<!-- films: party (generated) -->' });
 
 test('movie list notes render their lists from data/films.yaml, only when Git tracks it', () => {
-  const s = site({ tracked: { 'data/films.yaml': FILMS, 'watch-list.md': LIST, 'rio-bravo.md': note('Rio Bravo') } });
+  const s = site({ tracked: { 'data/films.yaml': FILMS, 'film-lists.md': LIST, 'rio-bravo.md': note('Rio Bravo') } });
   assert.equal(s.code, 0, s.output);
-  const page = s.page('watch-list');
+  const page = s.page('film-lists');
   assert.match(page, /<li><em>Crazy Heart<\/em> \(2009\): See <a href="\/rio-bravo\/">Rio Bravo<\/a>\.<\/li>/);
   assert.match(page, /<li><a href="\/rio-bravo\/">Rio Bravo<\/a><\/li>/);
   assert.doesNotMatch(page, /films:/);
-  assert.match(s.page('rio-bravo'), /href="\/watch-list\/"/, 'backlink from a link in the data');
+  assert.match(s.page('rio-bravo'), /href="\/film-lists\/"/, 'backlink from a link in the data');
   assert.match(fs.readFileSync(path.join(s.out, 'search-notes.json'), 'utf8'), /Crazy Heart/);
   s.rebuild({ 'data/films.yaml': '- title: Duel\n  seen:\n    verdict: maybe\n' });
   assert.notEqual(s.code, 0);
   assert.match(s.output, /data\/films\.yaml: entry 1 \(Duel\): seen\.verdict should be/);
   s.cleanup();
   // Lists that would build empty fail instead, and a film note's retitle (checked by notes check) doesn't stop the build.
-  const u = site({ tracked: { 'watch-list.md': LIST, 'rio-bravo.md': note('Rio Bravo') }, untracked: { 'data/films.yaml': FILMS } });
+  const u = site({ tracked: { 'film-lists.md': LIST, 'rio-bravo.md': note('Rio Bravo') }, untracked: { 'data/films.yaml': FILMS } });
   assert.notEqual(u.code, 0);
   assert.match(u.output, /data\/films\.yaml isn't tracked/);
   u.rebuild({ 'data/films.yaml': `${FILMS}- title: Rio Bravo\n  party:\n    text: ''\n`, 'rio-bravo.md': note('Río Bravo') });
@@ -117,7 +118,28 @@ test('movie list notes render their lists from data/films.yaml, only when Git tr
 const BOOKS = "- title: Rio Bravo\n  author: B.H. McCampbell\n  kind: story\n  want:\n    why: See [Rio Bravo](rio-bravo.md).\n- title: Dune\n  read:\n    date: 2026-12-01\n";
 const READING = note('Reading List', { body: '## To read\n\n<!-- books: to-read (generated) -->\n\n## To reread\n\n<!-- books: to-reread -->\n\n## Read\n\n<!-- books: read -->' });
 
-test('the reading list renders from data/books.yaml, only when Git tracks it', () => {
+const WHOLE_READING = note('Reading List', { body: 'My books.\n\n<!-- books: all (generated) -->' });
+
+test('Reading List shows its whole list as rows with filters, starting on To read', () => {
+  const s = site({ tracked: { 'data/books.yaml': BOOKS, 'reading-list.md': WHOLE_READING, 'rio-bravo.md': note('Rio Bravo') } });
+  assert.equal(s.code, 0, s.output);
+  const page = s.page('reading-list');
+  assert.match(page, /<p>My books\.<\/p>[\s\S]*<form class="entry-filters" data-entries="books"/, 'the note\'s own text, then the filters');
+  assert.match(page, /<option value="to-read" selected>To read<\/option>/);
+  assert.match(page, /<li data-i="0"[^>]*><strong class="entry-title">Rio Bravo<\/strong>, <span class="entry-by">B\.H\. McCampbell<\/span>/);
+  assert.match(page, /See <a href="\/rio-bravo\/">Rio Bravo<\/a>\./);
+  assert.match(page, /<li hidden[^>]*data-views="all read"[\s\S]*Dune/, 'a read book starts hidden');
+  assert.match(page, /1 book</);
+  assert.doesNotMatch(page, /name="(sort|decade|mine)"|data-pick|books:|class="toc"/);
+  assert.match(page, /<script type="module" src="\/_astro\/Entries/);
+  assert.match(s.page('rio-bravo'), /href="\/reading-list\/"/, 'backlink from a link in the data');
+  const entry = JSON.parse(fs.readFileSync(path.join(s.out, 'search-notes.json'), 'utf8')).find((e) => e.id === 'reading-list');
+  assert.equal(entry.filters, true);
+  assert.match(entry.body, /## To read\n\n- "Rio Bravo,"[\s\S]*## To reread\n\nNone yet\.[\s\S]*## Read\n\n- \*Dune\*/, 'search reads the whole list');
+  s.cleanup();
+});
+
+test('separate reading list markers render as plain lists, only when Git tracks the data', () => {
   const s = site({ tracked: { 'data/books.yaml': BOOKS, 'reading-list.md': READING, 'rio-bravo.md': note('Rio Bravo') } });
   assert.equal(s.code, 0, s.output);
   const page = s.page('reading-list');
@@ -130,15 +152,17 @@ test('the reading list renders from data/books.yaml, only when Git tracks it', (
   assert.notEqual(s.code, 0);
   assert.match(s.output, /data\/books\.yaml: entry 1 \(Dune\): kind "poem"/);
   s.cleanup();
-  const u = site({ tracked: { 'reading-list.md': READING }, untracked: { 'data/books.yaml': BOOKS } });
+  const u = site({ tracked: { 'reading-list.md': WHOLE_READING }, untracked: { 'data/books.yaml': BOOKS } });
   assert.notEqual(u.code, 0);
   assert.match(u.output, /data\/books\.yaml isn't tracked/);
   u.cleanup();
 });
 
-// The Movies page: rows built from the data, and the pure parts of its browser code.
+// The Watchlist page: rows built from the data, and the pure parts of its browser code.
 const { movieRows } = await import('./src/lib/movie-rows.mjs');
-const { matches, compare, choosePick, fold, DEFAULTS, stateFromSearch, searchFor, moreIsSet } = await import('./src/lib/movies.mjs');
+const { bookRows } = await import('./src/lib/book-rows.mjs');
+const { PAGES, matches, compare, choosePick, emptyText, fold, init, resultUrl, stateFromSearch, searchFor, moreIsSet } = await import('./src/lib/entries.mjs');
+const DEFAULTS = PAGES.films.defaults;
 const MOVIE_DATA = [
   { title: 'Crazy Heart', year: '2009', watch: { why: 'See *Badlands* and [Rio Bravo](rio-bravo.md).' }, streaming: { checked: '2026-12-03', where: 'mine', detail: 'Netflix', fix: 'checked by hand' } },
   { title: 'Rio Bravo', year: '1959', note: 'rio-bravo', genres: 'Westerns; Stand-up, specials, and TV', seen: { verdict: 'again', comment: 'Hawks.' }, favorite: { rank: '10', text: 'the best' }, party: { text: '' } },
@@ -172,9 +196,16 @@ test('movie filters match on views, genre, decade, kind, my TV, and folded words
   const [crazy, rio, thing, jaws, amelie] = rows().map(d);
   assert.deepEqual([crazy, rio, thing, jaws, amelie].map((r) => matches(r, DEFAULTS)), [true, false, false, false, false], 'default is want to watch');
   const all = { ...DEFAULTS, view: 'all' };
-  assert.ok(matches(rio, { ...all, genre: 'Westerns', decade: '1950' }));
-  assert.ok(matches(rio, { ...all, genre: 'Stand-up, specials, and TV' }), 'a second genre counts, commas and all');
-  assert.ok(!matches(crazy, { ...all, genre: 'Westerns' }), 'a film with no genres');
+  assert.ok(matches(rio, { ...all, genre: ['Westerns'], decade: '1950' }));
+  assert.ok(matches(rio, { ...all, genre: ['Stand-up, specials, and TV'] }), 'a second genre counts, commas and all');
+  assert.ok(!matches(crazy, { ...all, genre: ['Westerns'] }), 'a film with no genres');
+  const second = 'Stand-up, specials, and TV';
+  assert.ok(matches(rio, { ...all, genre: ['Westerns', second] }), 'both genres');
+  assert.ok(matches(rio, { ...all, genre: [second, 'Westerns'] }), 'in either order');
+  assert.ok(!matches(rio, { ...all, genre: ['Westerns', 'Drama'] }), 'one of two is not enough');
+  const three = { ...rio, genres: 'Westerns; Comedy; Drama; War' };
+  assert.ok(matches(three, { ...all, genre: ['War', 'Westerns', 'Comedy', 'Drama'] }), 'as many as it has');
+  assert.ok(!matches(three, { ...all, genre: ['War', 'Westerns', 'Comedy', 'Crime'] }), 'three of four is not enough');
   assert.ok(matches(crazy, { ...all, mine: true }));
   assert.ok(!matches(rio, { ...all, mine: true }));
   assert.ok(!matches(rio, { ...all, kind: 'tv' }));
@@ -182,6 +213,8 @@ test('movie filters match on views, genre, decade, kind, my TV, and folded words
   assert.ok(matches(crazy, { ...all, q: 'badlands heart' }), 'every word, in any order');
   assert.ok(!matches(crazy, { ...all, q: 'badlands jaws' }));
   assert.ok(matches(crazy, { ...all, q: '2009' }));
+  assert.ok(matches(crazy, { ...all, q: 'crazy heart (2009)' }), 'as titles are written');
+  assert.ok(!matches(crazy, { ...all, q: 'crazy heart (2010)' }));
   assert.ok(matches({ ...crazy, sort: 'blade runner 2049' }, { ...all, q: '2049' }), 'a number in the title');
   assert.ok(!matches({ ...crazy, text: `${crazy.text} added 1959-01-01` }, { ...all, q: '1959' }), 'a year matches only the film\'s year');
   assert.equal(fold('Charlotte’s Web'), "charlotte's web");
@@ -199,21 +232,30 @@ test('movie sorts are total orders: yearless and unranked last, The ignored, tie
 });
 
 test('movie filters round-trip through the address, ignoring what the form does not offer', () => {
-  const options = { view: ['want', 'favorite', 'all'], genre: ['', 'Westerns'], decade: ['', '1970'], kind: ['', 'tv'], sort: ['title', 'rank'] };
-  assert.deepEqual(stateFromSearch('?view=favorite&sort=rank', options), { ...DEFAULTS, view: 'favorite', sort: 'rank' });
-  assert.deepEqual(stateFromSearch('?view=bogus&genre=Nope&decade=1970s&utm=1', options), DEFAULTS);
-  assert.deepEqual(stateFromSearch('?constructor=x&toString=y&__proto__=z', options), DEFAULTS);
-  assert.equal(stateFromSearch('?view=favorite&view=bogus', options).view, 'favorite');
-  assert.equal(stateFromSearch('?view=bogus&view=all', options).view, 'all');
-  assert.equal(stateFromSearch('?q=L%C3%A9on+x', options).q, 'Léon x');
-  assert.equal(stateFromSearch('?mine=1', options).mine, true);
-  assert.equal(stateFromSearch('?mine=true', options).mine, false);
-  assert.equal(searchFor(DEFAULTS), '');
-  assert.equal(searchFor({ ...DEFAULTS, view: 'all', q: 'two words', mine: true }), '?q=two+words&view=all&mine=1');
-  assert.equal(moreIsSet(stateFromSearch('?sort=title&genre=Nope&mine=0', options)), false, 'nothing really set');
-  assert.equal(moreIsSet(stateFromSearch('?sort=rank', options)), true);
-  const s = { ...DEFAULTS, view: 'favorite', decade: '1970', q: 'é' };
-  assert.deepEqual(stateFromSearch(searchFor(s), options), s);
+  const options = { view: ['want', 'favorite', 'all'], genre: ['Westerns', 'Comedy', 'Stand-up, specials, and TV'], decade: ['', '1970'], kind: ['', 'tv'], sort: ['title', 'rank'] };
+  assert.deepEqual(stateFromSearch('?view=favorite&sort=rank', options, DEFAULTS), { ...DEFAULTS, view: 'favorite', sort: 'rank' });
+  assert.deepEqual(stateFromSearch('?view=bogus&genre=Nope&decade=1970s&utm=1', options, DEFAULTS), DEFAULTS);
+  assert.deepEqual(stateFromSearch('?constructor=x&toString=y&__proto__=z', options, DEFAULTS), DEFAULTS);
+  assert.equal(stateFromSearch('?view=favorite&view=bogus', options, DEFAULTS).view, 'favorite');
+  assert.equal(stateFromSearch('?view=bogus&view=all', options, DEFAULTS).view, 'all');
+  assert.equal(stateFromSearch('?q=L%C3%A9on+x', options, DEFAULTS).q, 'Léon x');
+  assert.equal(stateFromSearch('?mine=1', options, DEFAULTS).mine, true);
+  assert.equal(stateFromSearch('?mine=true', options, DEFAULTS).mine, false);
+  assert.equal(searchFor(DEFAULTS, DEFAULTS), '');
+  assert.equal(searchFor({ ...DEFAULTS, view: 'all', q: 'two words', mine: true }, DEFAULTS), '?q=two+words&view=all&mine=1');
+  assert.equal(moreIsSet(stateFromSearch('?sort=title&genre=Nope&mine=0', options, DEFAULTS), DEFAULTS), false, 'nothing really set');
+  assert.equal(moreIsSet(stateFromSearch('?sort=rank', options, DEFAULTS), DEFAULTS), true);
+  assert.deepEqual(stateFromSearch('?view=favorite&genre=Westerns&sort=rank', options, DEFAULTS), { ...DEFAULTS, view: 'favorite', genre: ['Westerns'], sort: 'rank' }, 'an address saved when there was one Genre menu');
+  assert.deepEqual(stateFromSearch('?genre=Comedy&genre=Nope&genre=Westerns&genre=Comedy', options, DEFAULTS).genre, ['Comedy', 'Westerns'], 'each one offered, once');
+  assert.deepEqual(DEFAULTS.genre, [], 'the defaults are never added to');
+  const books = PAGES.books.defaults;
+  assert.deepEqual(stateFromSearch('?view=read&sort=rank&mine=1&genre=Comedy', { view: ['to-read', 'read'], genre: ['Comedy'] }, books), { ...books, view: 'read', genre: ['Comedy'] }, 'books ignore what only films have');
+  assert.equal(searchFor({ ...books, view: 'read' }, books), '?view=read');
+  assert.equal(moreIsSet({ ...books, view: 'read', q: 'x' }, books), false);
+  assert.equal(moreIsSet({ ...books, genre: ['Comedy'] }, books), true);
+  const s = { ...DEFAULTS, view: 'favorite', decade: '1970', genre: ['Comedy', 'Stand-up, specials, and TV'], q: 'é' };
+  assert.equal(searchFor(s, DEFAULTS), '?q=%C3%A9&view=favorite&decade=1970&genre=Comedy&genre=Stand-up%2C+specials%2C+and+TV');
+  assert.deepEqual(stateFromSearch(searchFor(s, DEFAULTS), options, DEFAULTS), s);
 });
 
 test('pick one chooses a visible film, not the last pick when there is another', () => {
@@ -221,6 +263,114 @@ test('pick one chooses a visible film, not the last pick when there is another',
   assert.equal(choosePick(['a'], 'a', () => 0.9), 'a');
   assert.equal(choosePick(['a', 'b'], 'a', () => 0), 'b');
   assert.equal(choosePick(['a', 'b', 'c'], null, () => 0.99), 'c');
+});
+
+test('a search result opens its page on what was found', () => {
+  const e = { url: '/watchlist/', title: 'Watchlist', aliases: ['Watch List', 'Movies to Watch'], tags: ['movies'], summary: 'Shows I want to watch.', body: "## Where it streams\n\n- Charlotte's Web (1973): Kanopy (corrected by hand: not on Hulu (US))\n- Thieves Like Us (1974): nothing listed in the US\n\n## Movies\n\n- *Amélie* (2001): See [Paris](heavens-gate.md).\n- *Jaws* (1975)" };
+  assert.equal(resultUrl(e, 'Watch list'), '/watchlist/', 'the page itself');
+  assert.equal(resultUrl(e, "Charlotte’s web"), '/watchlist/?q=charlotte%27s+web&view=all');
+  assert.equal(resultUrl(e, 'watch list amélie'), '/watchlist/?q=amelie&view=all', 'without the words that name the page');
+  assert.equal(resultUrl(e, 'jaws|duel'), '/watchlist/?view=all');
+  assert.equal(resultUrl(e, 'films|movies'), '/watchlist/');
+  assert.equal(resultUrl(e, "Charlotte's Web (1973)"), '/watchlist/?q=charlotte%27s+web+%281973%29&view=all');
+  for (const q of ['streams', 'heavens', 'jaws amélie', 'the thieves', 'charlotte hulu']) assert.equal(resultUrl(e, q), '/watchlist/', `${q} is on no one line of the list`);
+});
+
+test('an empty list says so, and filters that miss say something else', () => {
+  const books = PAGES.books.defaults;
+  assert.equal(emptyText('books', { ...books, view: 'read' }), 'Nothing on this list yet.');
+  assert.equal(emptyText('books', { ...books, genre: ['Comedy'] }), 'No books match.');
+  assert.equal(emptyText('films', { ...DEFAULTS, view: 'party', sort: 'new' }), 'Nothing on this list yet.', 'sorting is not filtering');
+  assert.equal(emptyText('films', { ...DEFAULTS, mine: true }), 'No titles match. Streaming is checked only for the watch list.');
+});
+
+const BOOK_DATA = [
+  { title: 'Dune', author: 'Frank Herbert', genres: 'Sci-fi; Adventure and fantasy', want: { why: 'See [Rio Bravo](rio-bravo.md).' } },
+  { title: 'Old', read: { date: '2025-01-01' } },
+  { title: 'The Bet', author: 'Anton Chekhov', kind: 'story', genres: 'Drama', want: { why: '', reread: 'yes' }, read: { date: '2024-01-01', comment: 'Good.' } },
+  { title: 'New', read: { date: '2026-12-01' } },
+  { title: '1984', kind: 'series', want: { why: '' } },
+];
+
+test('book rows run in the note\'s order, one per book, with the strings the page filters by', () => {
+  const rows = bookRows(BOOK_DATA, { render: (md) => `<i>${md}</i>` });
+  assert.deepEqual(rows.map((r) => r.title), ['Dune', '1984', 'The Bet', 'New', 'Old'], 'to read, to reread, then read newest first');
+  assert.deepEqual(rows.map((r) => r.views), ['all to-read', 'all to-read', 'all to-reread read', 'all read', 'all read']);
+  assert.deepEqual(rows.map((r) => r.kind), ['book', 'series', 'story', 'book', 'book']);
+  assert.deepEqual(rows[2].facts, [{ label: 'To reread' }, { label: 'Read', checked: '2024-01-01' }, { label: 'Short story' }, { label: 'Drama' }]);
+  assert.deepEqual(rows[2].notes, [{ label: 'Read', html: '<i>Good.</i>' }], 'an empty reason says nothing');
+  assert.equal(rows[0].by, 'Frank Herbert');
+  const all = { ...PAGES.books.defaults, view: 'all' };
+  assert.ok(matches({ ...rows[0], text: '' }, { ...all, genre: ['Adventure and fantasy', 'Sci-fi'] }));
+  assert.ok(matches({ ...rows[1], text: '' }, { ...all, q: '1984' }), 'a year that is the title');
+});
+
+// Runs init against a stand-in page: only what init touches.
+function entriesPage(page, rows, { genre = [], ...controls }, search = '') {
+  const listeners = {};
+  const items = rows.map((r) => ({ dataset: { ...r }, hidden: false, querySelectorAll: () => [{ textContent: r.title }, { textContent: r.by ?? '' }] }));
+  const list = { children: items, append: (li) => items.push(...items.splice(items.indexOf(li), 1)) };
+  const details = { open: false, setAttribute: () => (details.open = true) };
+  // Checked and usable the wrong way round, as a browser may restore them.
+  const boxes = genre.map((value) => ({ value, checked: true, disabled: true }));
+  const form = {
+    dataset: { entries: page },
+    elements: Object.fromEntries(Object.entries(controls).map(([k, options]) => [k, options ? { value: options[0], options: options.map((value) => ({ value })) } : { value: '', checked: false }])),
+    querySelector: (q) => (q === 'details' ? details : null),
+    querySelectorAll: (q) => (q === 'input[name="genre"]' ? boxes : []),
+    addEventListener: (type, fn) => (listeners[type] = fn),
+  };
+  const count = {};
+  const none = {};
+  const location = { search, pathname: '/x/', hash: '' };
+  const history = { state: null, replaceState: (_, __, url) => (location.search = url.slice('/x/'.length)) };
+  const document = { querySelector: (q) => ({ '[data-entries]': form, '.entry-list': list, '.entry-count': count, '.entry-none': none })[q] };
+  init({ document, location, history, random: () => 0 });
+  return { form, count, none, details, location, shown: () => items.filter((li) => !li.hidden).map((li) => li.dataset.title), change: (k, v) => ((form.elements[k].value = v), listeners.input()), tap: (g) => ((box) => ((box.checked = !box.checked), listeners.input()))(boxes.find((b) => b.value === g)), usable: () => boxes.filter((b) => !b.disabled).map((b) => b.value) };
+}
+
+test('the filters on Reading List keep the list\'s order, search authors, and live in the address', () => {
+  const controls = { q: null, view: ['to-read', 'to-reread', 'read', 'all'], genre: ['Sci-fi', 'Adventure and fantasy', 'Drama'], kind: ['', 'book', 'story', 'series'] };
+  const rows = bookRows(BOOK_DATA, { render: String });
+  const p = entriesPage('books', rows, controls);
+  assert.deepEqual(p.shown(), ['Dune', '1984'], 'starts on To read, not A to Z');
+  assert.equal(p.count.textContent, '2 books');
+  p.change('view', 'all');
+  assert.deepEqual(p.shown(), ['Dune', '1984', 'The Bet', 'New', 'Old']);
+  p.change('q', 'chekhov');
+  assert.deepEqual(p.shown(), ['The Bet']);
+  assert.equal(p.count.textContent, '1 book');
+  assert.equal(p.location.search, '?q=chekhov&view=all');
+  p.tap('Drama');
+  p.change('view', 'to-read');
+  assert.equal(p.none.hidden, false);
+  assert.equal(p.none.textContent, 'No books match.');
+  const back = entriesPage('books', rows, controls, '?view=all&genre=Sci-fi&genre=Adventure+and+fantasy');
+  assert.deepEqual(back.shown(), ['Dune']);
+  assert.equal(back.details.open, true, 'More filters opens when one of them is set');
+});
+
+test('genres stack, and only one that leaves something can be added', () => {
+  const book = (title, genres, more = { want: { why: '' } }) => ({ title, genres, ...more });
+  const rows = bookRows([book('A', 'Sci-fi; Comedy; War'), book('B', 'Sci-fi; Comedy'), book('C', 'Sci-fi; Drama'), book('D', 'Food'), book('E', 'Crime', { read: {} })], { render: String });
+  const controls = { q: null, view: ['to-read', 'read', 'all'], kind: [''], genre: ['Sci-fi', 'Comedy', 'War', 'Drama', 'Food', 'Crime'] };
+  const p = entriesPage('books', rows, controls);
+  assert.deepEqual(p.shown(), ['A', 'B', 'C', 'D'], 'boxes the browser left checked are cleared');
+  assert.deepEqual(p.usable(), ['Sci-fi', 'Comedy', 'War', 'Drama', 'Food'], 'nothing to read is Crime');
+  p.tap('Sci-fi');
+  assert.deepEqual(p.usable(), ['Sci-fi', 'Comedy', 'War', 'Drama']);
+  p.tap('Comedy');
+  p.tap('War');
+  assert.deepEqual(p.shown(), ['A']);
+  assert.equal(p.location.search, '?genre=Sci-fi&genre=Comedy&genre=War');
+  assert.deepEqual(p.usable(), ['Sci-fi', 'Comedy', 'War']);
+  p.change('view', 'read');
+  assert.deepEqual(p.shown(), []);
+  assert.deepEqual(p.usable(), ['Sci-fi', 'Comedy', 'War'], 'picked ones can always be taken off');
+  for (const g of ['Sci-fi', 'Comedy', 'War']) p.tap(g);
+  assert.deepEqual(p.usable(), ['Crime']);
+  assert.equal(p.location.search, '?view=read');
+  assert.deepEqual(entriesPage('books', rows, { ...controls, genre: [] }, '?genre=Sci-fi').shown(), ['A', 'B', 'C', 'D'], 'a page with no genres');
 });
 
 const MOVIE_FILMS = `- title: Crazy Heart
@@ -235,56 +385,71 @@ const MOVIE_FILMS = `- title: Crazy Heart
     checked: 2026-12-03
     where: mine
     detail: Max
+  genres: Comedy
 - title: Rio Bravo
   year: 1959
   genres: Westerns; Comedy
   note: rio-bravo
   favorite:
     rank: 1
-    text: "[*the best*](rio-bravo.md)"
+    text: "[*the best*](jaws.md)"
+- title: Shane
+  note: shane
+  watch:
+    why: Again.
+    rewatch: yes
 `;
 
-test('the Movies page lists every film, renders the default view, and needs tracked data', () => {
-  const s = site({ tracked: { 'data/films.yaml': MOVIE_FILMS, 'rio-bravo.md': note('Rio Bravo') } });
+test('the Watchlist page lists every film, renders the default view, and needs tracked data', () => {
+  const s = site({ tracked: { 'data/films.yaml': MOVIE_FILMS, 'rio-bravo.md': note('Rio Bravo'), 'shane.md': note('Shane'), 'jaws.md': note('Jaws') } });
   assert.equal(s.code, 0, s.output);
-  const page = s.page('movies');
-  assert.equal([...page.matchAll(/<li [^>]*data-views=/g)].length, 3);
-  assert.match(page, /<a class="movie-title" href="\/rio-bravo\/">Rio Bravo<\/a>/);
+  const page = s.page('watchlist');
+  assert.equal([...page.matchAll(/<li [^>]*data-views=/g)].length, 4);
+  assert.match(page, /<a class="entry-title" href="\/rio-bravo\/">Rio Bravo<\/a>/);
   assert.match(page, /<li hidden[^>]*data-views="all watched favorite"/, 'seen films start hidden');
-  assert.deepEqual([...page.matchAll(/data-i="(\d+)"/g)].map((m) => m[1]), ['0', '2', '1'], 'A to Z, The ignored');
+  assert.deepEqual([...page.matchAll(/data-i="(\d+)"/g)].map((m) => m[1]), ['0', '2', '3', '1'], 'A to Z, The ignored');
   assert.match(page, /<li data-i="0" data-views="all want"/);
-  assert.match(page, /2 films/);
+  assert.match(page, /2 titles/);
   assert.match(page, /The Zany &amp; Furious/);
   assert.match(page, /See <em>Badlands<\/em>, <a href="\/rio-bravo\/">Rio Bravo<\/a>, <a href="https:\/\/example\.com\/x" rel="noreferrer">a story<\/a>, and x\[\^1\] &lt;b&gt;\./);
-  assert.match(page, /<span class="movie-fact">Favorite #1<\/span> \(<span class="movie-said"><a href="\/rio-bravo\/"><em>the best<\/em><\/a><\/span>\)/);
+  assert.match(page, /<span class="entry-fact">Favorite #1<\/span> \(<span class="entry-said"><a href="\/jaws\/"><em>the best<\/em><\/a><\/span>\)/);
   assert.match(page, /data-genres="Westerns; Comedy"/);
-  assert.match(page, /<option value="">Any<\/option><option value="Westerns">Westerns<\/option><option value="Comedy">Comedy<\/option><\/select>/, 'one choice per genre in use, in the list\'s order');
+  assert.match(page, /<\/legend><label><input type="checkbox" name="genre" value="Westerns" disabled> Westerns<\/label><label><input type="checkbox" name="genre" value="Comedy"> Comedy<\/label><\/fieldset>/, 'one box per genre in use, in the list\'s order, off when nothing in the first view has it');
   assert.match(page, /<button type="button" data-pick>/);
-  assert.match(page, /<span class="movie-fact">Want to watch<\/span> · <span class="movie-fact">On my TV: Max<\/span> <span class="movie-checked">\(checked 2026-12-03\)<\/span>/, 'the check date is kept out of the searched facts');
+  assert.match(page, /<span class="entry-fact">Want to watch<\/span> · <span class="entry-fact">Comedy<\/span> · <span class="entry-fact">On my TV: Max<\/span> <span class="entry-checked">\(checked 2026-12-03\)<\/span>/, 'the check date is kept out of the searched facts');
   assert.match(page, /src="\/_astro\/[^"]*\.js"/);
-  assert.match(page, /<a href="\/movies\/" aria-current="page">Movies<\/a>/);
-  assert.match(s.page('rio-bravo'), /<a href="\/movies\/">Movies<\/a>/, 'nav link on every page');
-  assert.doesNotMatch(s.page('rio-bravo'), /class="backlinks"/, 'film text adds no backlinks');
+  assert.match(page, /<a href="\/watchlist\/" aria-current="page">Watchlist<\/a>/);
+  assert.match(s.page('rio-bravo'), /<a href="\/watchlist\/">Watchlist<\/a>/, 'nav link on every page');
+  assert.match(s.page('rio-bravo'), /<h2>Backlinks<\/h2><ul><li><a href="\/watchlist\/">Watchlist<\/a><\/li><\/ul>/, 'a link in a reason on the watch list, once');
+  assert.match(s.page('shane'), /<h2>Backlinks<\/h2><ul><li><a href="\/watchlist\/">/, 'so does being on it with a note');
+  assert.doesNotMatch(s.page('jaws'), /class="backlinks"/, 'other film text adds none');
+  const search = JSON.parse(fs.readFileSync(path.join(s.out, 'search-notes.json'), 'utf8'));
+  const top = (q) => search.map((e) => ({ e, m: scoreNote({ ...e, data: e }, q) })).filter(({ m }) => m).sort((x, y) => y.m.score - x.m.score)[0]?.e;
+  for (const q of ['watch list', 'Watchlist', 'movies to watch', 'films to watch', 'shows to watch', 'movies', 'crazy heart', 'furious cars']) assert.equal(top(q)?.url, '/watchlist/', q);
+  assert.equal(top('watch list').kind, 'page');
+  assert.equal(top('watch list').filters, true);
+  assert.match(top('watch list').body, /\*\*On my TV:\*\*[\s\S]*### Want to rewatch\n\n- \[Shane\]\(shane\.md\)/, 'the whole watch list, as search read it in the note');
   s.rebuild({ 'data/films.yaml': '' });
   assert.equal(s.code, 0, s.output);
-  assert.match(s.page('movies'), /No movies yet\./);
-  assert.match(s.page('movies'), /<meta name="robots" content="noindex, nofollow">/);
-  assert.doesNotMatch(s.page('rio-bravo'), /href="\/movies\/"/, 'no data, no nav link');
+  assert.match(s.page('watchlist'), /No movies or shows yet\./);
+  assert.match(s.page('watchlist'), /<meta name="robots" content="noindex, nofollow">/);
+  assert.doesNotMatch(s.page('rio-bravo'), /href="\/watchlist\/"/, 'no data, no nav link');
   // Neither a genre the list doesn't have nor an entry from before genres stops a deploy.
   s.rebuild({ 'data/films.yaml': '- title: Duel\n  genres: Trucks\n  seen:\n    verdict: again\n- title: Shane\n  seen:\n    verdict: again\n    genre: Westerns\n', 'seen.md': note('Seen', { body: '<!-- films: seen-again -->' }) });
   assert.equal(s.code, 0, s.output);
-  assert.match(s.page('movies'), /<option value="Westerns">Westerns<\/option><option value="Trucks">Trucks<\/option>/);
+  assert.match(s.page('watchlist'), /value="Westerns"[^>]*> Westerns<\/label><label><input[^>]*value="Trucks"/);
   assert.match(s.page('seen'), /<h3 id="westerns">[\s\S]*Shane[\s\S]*<h3 id="trucks">[\s\S]*Duel/);
   s.rebuild({ 'data/films.yaml': 'title: Duel\n' });
   assert.notEqual(s.code, 0, 'a mapping instead of a list fails the build');
   s.cleanup();
   const u = site({ tracked: { 'rio-bravo.md': note('Rio Bravo') }, untracked: { 'data/films.yaml': MOVIE_FILMS } });
   assert.equal(u.code, 0, u.output);
-  assert.match(u.page('movies'), /No movies yet\./, 'untracked data is never published');
+  assert.match(u.page('watchlist'), /No movies or shows yet\./, 'untracked data is never published');
+  assert.doesNotMatch(fs.readFileSync(path.join(u.out, 'search-notes.json'), 'utf8'), /watchlist/, 'and search has nothing to lead to');
   u.cleanup();
-  const m = site({ tracked: { 'movies.md': note('Movies') } });
+  const m = site({ tracked: { 'movies.md': note('Movies'), 'watchlist.md': note('Watchlist'), 'watch-list.md': note('Watch List') } });
   assert.notEqual(m.code, 0);
-  assert.match(m.output, /collide with the site's own pages/);
+  assert.match(m.output, /collide with the site's own pages; rename them: movies\.md, watch-list\.md, watchlist\.md/, 'old addresses too, since the Worker redirects them');
   m.cleanup();
 });
 
@@ -495,6 +660,15 @@ test('the Worker only serves requests with a valid Access token', async () => {
     assert.equal(await at('/static/icon.svg'), 'private, no-cache', 'an unhashed file is checked each time');
     assert.equal(await at('/assets/photo.png'), 'private, no-cache', 'so is an attachment');
     assert.equal((await ask({ Cookie: `x=1; CF_Authorization=${await sign(good, claims)}` })).status, 200, 'cookie works too');
+
+    const from = async (p, headers) => worker.fetch(new Request(`https://notes.example.workers.dev${p}`, { headers: headers ?? { 'Cf-Access-Jwt-Assertion': await sign(good, claims) } }), env);
+    const moved = await from('/movies/?view=favorite&genre=Westerns&sort=rank');
+    assert.equal(moved.status, 301);
+    assert.equal(moved.headers.get('Location'), '/watchlist/?view=favorite&genre=Westerns&sort=rank', 'a saved view keeps its filters');
+    assert.equal(moved.headers.get('X-Robots-Tag'), 'noindex, nofollow');
+    for (const p of ['/movies', '/movies/', '/watch-list', '/watch-list/']) assert.equal((await from(p)).headers.get('Location'), '/watchlist/', p);
+    for (const p of ['/movies/x/', '/movies-ive-seen/', '/watchlist/', '/constructor']) assert.equal((await from(p)).status, 200, `${p} is served`);
+    assert.equal((await from('/movies/', {})).status, 403, 'no token, no redirect');
 
     assert.equal((await ask({})).status, 403, 'no token');
     assert.equal((await ask({ 'Cf-Access-Jwt-Assertion': 'junk' })).status, 403, 'garbage');

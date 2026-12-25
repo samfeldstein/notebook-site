@@ -1,5 +1,5 @@
-// The reading list's data: data/books.yaml, one entry per book, short story, or series. Reading
-// List holds marker lines, `<!-- books: <list name> ... -->`, that expandBooks replaces with the
+// The reading list's data: data/books.yaml, one entry per book, short story, or series. A note
+// (Reading List) holds marker lines, `<!-- books: <list name> ... -->`, that expandBooks replaces with the
 // generated list when the note is read, by the notes CLI (scripts/notes.mjs) and by the site
 // (site/src/lib/notebook.mjs). Shared by both, so it imports only films.mjs, which has no imports.
 //
@@ -147,6 +147,15 @@ export const LISTS = {
   },
 };
 
+// The whole reading list, under its headings. Reading List's one marker is this; the site shows it
+// with filters instead (site/src/lib/book-rows.mjs).
+export const WHOLE_LIST = 'all';
+const SECTIONS = [['To read', 'to-read'], ['To reread', 'to-reread'], ['Read', 'read']];
+LISTS[WHOLE_LIST] = {
+  filter: (b) => b.want || b.read,
+  render: (books) => SECTIONS.map(([heading, name]) => `## ${heading}\n\n${renderList(name, books)}`).join('\n\n'),
+};
+
 const MARKER = /^<!-- books: ([a-z-]+)\b.*-->[ \t]*$/;
 
 // The list names a note's markers use.
@@ -160,11 +169,19 @@ export const bookMarkers = (body) =>
 // The Markdown for one list. An empty list says so, so a heading is never left bare on the phone.
 export function renderList(name, books) {
   const list = LISTS[name];
+  if (list.render) return list.render(books);
   // A malformed entry (check reports it) is skipped, so one bad hand edit can't stop every command.
   const items = books.map((b, i) => ({ b, i })).filter(({ b }) => b && typeof b === 'object' && list.filter(b));
   if (list.sort) items.sort(list.sort);
   return items.length ? items.map(({ b }) => list.line(b)).join('\n') : 'None yet.';
 }
+
+// The body without its whole-list marker, for the site, which shows that list itself.
+export const withoutWholeList = (body) =>
+  body
+    .split('\n')
+    .filter((line) => line.replace(/\r$/, '').match(MARKER)?.[1] !== WHOLE_LIST)
+    .join('\n');
 
 // The body with each known marker line replaced by its list. Unknown names are left as they are
 // (check reports them, and the site build fails on them).

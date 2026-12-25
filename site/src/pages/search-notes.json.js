@@ -1,7 +1,7 @@
 import { loadNotebook } from '../lib/notebook.mjs';
-import { searchEntries } from '../lib/search-index.mjs';
+import { searchEntries, watchlistEntry } from '../lib/search-index.mjs';
 
 export function GET() {
-  const { notes, recipes } = loadNotebook();
-  return new Response(searchEntries([...notes, ...recipes]));
+  const { notes, recipes, films, noteTitles } = loadNotebook();
+  return new Response(searchEntries([...(films.length ? [watchlistEntry(films, noteTitles)] : []), ...notes, ...recipes]));
 }

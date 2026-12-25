@@ -1,8 +1,9 @@
-// The movie lists' data: data/films.yaml, one entry per film, show, or film series. The five movie
-// list notes (Watch List, Movies I've Seen, Favorite Movies, Watch Party Movies, Movies to Watch
-// with Kate) hold marker lines, `<!-- films: <list name> ... -->`, that expandFilms replaces with
-// the generated list when a note is read, by the notes CLI (scripts/notes.mjs) and by the site
-// (site/src/lib/notebook.mjs). Shared by both, so no Node imports.
+// The movie lists' data: data/films.yaml, one entry per film, show, or film series. The five list
+// notes (Movies I've Seen, Shows I've Seen, Favorite Movies, Watch Party Movies, Movies to Watch
+// with Kate) hold marker lines, `<!-- films: <list name> ... -->`, that expandFilms replaces with the generated
+// list when a note is read, by the notes CLI (scripts/notes.mjs) and by the site
+// (site/src/lib/notebook.mjs). The watch list has no note: see WATCHLIST below. Shared by the CLI
+// and the site, so no Node imports.
 //
 // An entry is on a list only if it has that list's field: watch, seen, favorite, party, or kate.
 // Every value is a string (the file is read with js-yaml's FAILSAFE_SCHEMA). `title` is plain text;
@@ -94,6 +95,7 @@ export function genreProblems(entry, kind) {
 
 export const KINDS = ['miniseries', 'tv', 'collection']; // no kind: a movie
 export const VERDICTS = ['again', 'not', 'unsorted'];
+export const isShow = (f) => f.kind === 'tv' || f.kind === 'miniseries';
 
 // Each field's keys, in the order the file is written.
 const SHAPE = {
@@ -112,7 +114,7 @@ const SHAPE = {
 const LIST_FIELDS = ['watch', 'seen', 'favorite', 'party', 'kate', 'note'];
 export const WHERE = ['mine', 'elsewhere', 'rent', 'upcoming', 'recent', 'none'];
 
-// A film Sam has seen: on Movies I've Seen, a favorite, a party pick, one with its own note, one
+// A film Sam has seen: on Movies I've Seen or Shows I've Seen (maybe only part of it), a favorite, a party pick, one with its own note, one
 // he wants to rewatch, or one to share with Kate.
 export const isSeen = (f) => Boolean(f.seen || f.favorite || f.party || f.note || f.watch?.rewatch || f.kate?.group === 'share');
 
@@ -284,9 +286,10 @@ function watchList(test) {
   };
 }
 
+// Movies I've Seen. Shows are on Shows I've Seen instead.
 function seenList(verdict) {
   return {
-    filter: (f) => f.seen?.verdict === verdict,
+    filter: (f) => f.seen?.verdict === verdict && !isShow(f),
     // Grouped by main genre, in GENRES order; names not in it after, then films with none.
     render(items, ctx) {
       const main = (f) => genresOf(f)[0] ?? '';
@@ -297,6 +300,15 @@ function seenList(verdict) {
         .map(([g, list]) => `### ${g || 'Other'}\n\n${list.map(({ f }) => withText(`- ${titleText(f, ctx, true)}`, f.seen.comment)).join('\n')}`)
         .join('\n\n');
     },
+  };
+}
+
+// Shows I've Seen: few enough that genre headings would only split them up.
+function showList(verdict) {
+  return {
+    filter: (f) => f.seen?.verdict === verdict && isShow(f),
+    sort: alphabetical,
+    line: (f, ctx) => withText(`- ${titleText(f, ctx, true)}`, f.seen.comment),
   };
 }
 
@@ -362,6 +374,13 @@ export function mergeStreaming(films, results, checked) {
   return applied;
 }
 
+// Shows whose comment says "seen through season N": the streaming check looks for a newer season.
+export const trackedShows = (films) =>
+  films.flatMap((f) => {
+    const season = isShow(f) && f.seen?.comment?.match(/seen through season (\d+)/i)?.[1];
+    return season ? [{ title: f.title, year: f.year, seen: Number(season) }] : [];
+  });
+
 export const LISTS = {
   'watch-streaming': streamingList,
   'watch-never-seen': watchList((f) => !f.kind && !f.watch.rewatch),
@@ -371,6 +390,9 @@ export const LISTS = {
   'seen-again': seenList('again'),
   'seen-not': seenList('not'),
   'seen-unsorted': seenList('unsorted'),
+  'shows-again': showList('again'),
+  'shows-not': showList('not'),
+  'shows-unsorted': showList('unsorted'),
   favorites: {
     filter: (f) => f.favorite,
     sort: (a, b) => Number(a.f.favorite.rank) - Number(b.f.favorite.rank) || a.i - b.i,
@@ -384,6 +406,41 @@ export const LISTS = {
   },
   'kate-new': kateList('new'),
   'kate-share': kateList('share'),
+};
+
+// The watch list, which has no note of its own. On the site it's part of the Watchlist page, at
+// /watchlist/, and this is what search there reads. The notes CLI lists it among the notes, so
+// find, links, check, and `show watchlist` read it like one. `aliases` are names it's looked up by.
+export const WATCHLIST = {
+  id: 'watchlist',
+  title: 'Watchlist',
+  aliases: ['Watch List', 'Movies to Watch', 'Films to Watch', 'Shows to Watch'],
+  tags: ['movies'],
+  summary: 'Movies, miniseries, and TV shows I want to watch or rewatch.',
+  body: `This list isn't a file. It's generated from data/films.yaml.
+
+## Where it streams
+
+<!-- films: watch-streaming -->
+
+## Movies
+
+### Never seen
+
+<!-- films: watch-never-seen -->
+
+### Want to rewatch
+
+<!-- films: watch-rewatch -->
+
+## Miniseries
+
+<!-- films: watch-miniseries -->
+
+## TV shows
+
+<!-- films: watch-tv -->
+`,
 };
 
 const MARKER = /^<!-- films: ([a-z-]+)\b.*-->[ \t]*$/;

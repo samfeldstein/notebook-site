@@ -28,7 +28,7 @@ Nothing is required. Every path below is optional (even an empty folder builds),
 | `recipes/<course>/*.md` | Recipes, grouped by course folder. Each needs ingredients and steps in its front matter (see [Recipe Format](site/demo/recipe-format.md)) unless it's tagged `placeholder`. | The Recipes page builds with 0 recipes. |
 | `readwise/*.md` | Readwise Highlights, one page per source. | That page builds empty. |
 | `highlights/*.md` | Other Highlights, one page per source. | That page builds empty. |
-| `data/films.yaml`, `data/books.yaml` | The private notebook's movie and reading lists, filled into notes with `<!-- films: … -->` and `<!-- books: … -->` markers. The Movies tab appears only when `films.yaml` has entries. | Nothing breaks, unless a note has a marker: then the build stops rather than show an empty list. |
+| `data/films.yaml`, `data/books.yaml` | The private notebook's movie and reading lists, filled into notes with `<!-- films: … -->` and `<!-- books: … -->` markers. The Watchlist tab appears only when `films.yaml` has entries, and a note with a `<!-- books: all -->` marker shows the reading list with filters. | Nothing breaks, unless a note has a marker: then the build stops rather than show an empty list. |
 
 Empty sections keep their pages and their links on the home page (showing "0 recipes", say). To hide them, see the next section.
 

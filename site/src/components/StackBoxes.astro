@@ -1,0 +1,12 @@
+---
+// A filter where any number of boxes can be checked, and only what has all of them shows
+// (lib/stack.mjs). usable is what the page's first view has; the other boxes start turned off.
+interface Props {
+  name: string;
+  legend: string;
+  options: string[];
+  usable: Set<string>;
+}
+const { name, legend, options, usable } = Astro.props;
+---
+{options.length > 0 && <fieldset class="stack"><legend>{legend}</legend>{options.map((o) => <label><input type="checkbox" name={name} value={o} disabled={!usable.has(o)}> {o}</label>)}</fieldset>}

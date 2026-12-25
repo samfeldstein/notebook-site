@@ -1134,8 +1134,9 @@ label {
   grid-column: 1 / -1;
 }
 
-/* The Movies page's filters: search, View, and Pick on top; the rest under More filters. */
-.movie-filters {
+/* The filters on the Watchlist page and Reading List: search, View, and (for movies) Pick on top; the
+   rest under More filters. */
+.entry-filters {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: end;
@@ -1143,47 +1144,80 @@ label {
   margin: var(--sp-5) 0 var(--sp-3);
 }
 
-.movie-filters .wide {
+.entry-filters .wide {
   grid-column: 1 / -1;
 }
 
 /* On the narrowest phones, Pick gets its own row so View stays readable. */
 @media (max-width: 22rem) {
-  .movie-filters {
+  .entry-filters {
     grid-template-columns: 1fr;
   }
 }
 
-.movie-filters output:empty {
+.entry-filters output:empty {
   display: none;
 }
 
-.movie-filters summary {
+.entry-filters summary {
   font-size: var(--fs-sm);
   color: var(--muted);
   cursor: pointer;
 }
 
-.movie-filters .more {
+.entry-filters .more {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--sp-4);
   margin-top: var(--sp-3);
 }
 
-.movie-filters label.check {
+.entry-filters label.check {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   align-self: end;
 }
 
-.movie-list li.picked {
+/* A filter where any number of boxes can be checked (components/StackBoxes.astro). */
+.stack {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.stack legend {
+  padding: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+
+.stack label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 2.25rem;
+  font-family: var(--font-text);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text);
+}
+
+.stack label:has(:disabled) {
+  opacity: 0.45;
+}
+
+.entry-list li.picked {
   outline: 2px solid var(--text);
   outline-offset: var(--sp-1);
 }
 
-.movie-list .movie-note {
+.entry-list .entry-note {
   color: var(--text);
 }
 

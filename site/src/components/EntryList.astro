@@ -1,0 +1,48 @@
+---
+// A list of films or books with its filters: the Watchlist page and Reading List. The build renders
+// each page's default view, so the first paint is right; lib/entries.mjs does the filtering in the
+// browser. Without JavaScript, everything shows and the filters don't.
+import { PAGES, matches, emptyText, genresIn } from '../lib/entries.mjs';
+import { tagsOf } from '../lib/stack.mjs';
+import StackBoxes from './StackBoxes.astro';
+import { GENRES } from '../../../scripts/lib/films.mjs';
+
+interface Props {
+  page: 'films' | 'books';
+  rows: any[];
+  views: string[][];
+  kinds: string[][];
+}
+const { page, rows, views, kinds } = Astro.props;
+const { one, many, defaults } = PAGES[page];
+const used = tagsOf(rows.map(genresIn));
+const genres = [...new Set([...GENRES, ...used])].filter((g) => used.has(g));
+const decades = [...new Set(rows.map((r) => r.decade).filter(Boolean))].sort();
+const shows = (r) => matches({ ...r, text: '' }, defaults);
+const showing = rows.filter(shows);
+const shown = showing.length;
+const has = (key) => Object.hasOwn(defaults, key);
+---
+<noscript><style>.entry-filters, .entry-count, .entry-none { display: none !important; } .entry-list > li[hidden] { display: block !important; }</style></noscript>
+<form class="entry-filters" data-entries={page} autocomplete="off">
+<label class="wide">{page === 'books' ? 'Title, author, or words' : 'Title, year, or words'} <input type="search" name="q" placeholder="Type to filter" autocomplete="off"></label>
+<label class={has('sort') ? undefined : 'wide'}>{page === 'books' ? 'List' : 'View'} <select name="view">{views.map(([v, label]) => <option value={v} selected={v === defaults.view}>{label}</option>)}</select></label>
+{has('sort') && <div class="pick"><button type="button" data-pick>Pick one for me</button></div>}
+{has('sort') && <output class="wide" aria-live="polite"></output>}
+<details class="wide"><summary>More filters</summary><div class="more">
+{has('decade') && <label>Decade <select name="decade"><option value="">Any</option>{decades.map((d) => <option value={d}>{d}s</option>)}</select></label>}
+<label>Kind <select name="kind"><option value="">Any</option>{kinds.map(([v, label]) => <option value={v}>{label}</option>)}</select></label>
+{has('sort') && <label>Sort <select name="sort"><option value="title">A to Z</option><option value="new">Newest</option><option value="old">Oldest</option><option value="rank">Favorite rank</option></select></label>}
+{has('mine') && <label class="check"><input type="checkbox" name="mine"> On my TV</label>}
+<StackBoxes name="genre" legend="Genres: shows what has all you pick" options={genres} usable={tagsOf(showing.map(genresIn))} />
+</div></details>
+</form>
+<p class="meta entry-count" aria-live="polite">{shown} {shown === 1 ? one : many}</p>
+<p class="none entry-none" hidden={shown > 0}>{emptyText(page, defaults)}</p>
+<ul class="list entry-list">{rows.map((r) => (
+  <li hidden={!shows(r)} data-i={r.i} data-views={r.views} data-genres={r.genres} data-decade={r.decade} data-kind={r.kind} data-mine={r.mine} data-year={r.year} data-sort={r.sort} data-rank={r.rank}>
+    {r.url ? <a class="entry-title" href={r.url}>{r.title}</a> : <strong class="entry-title">{r.title}</strong>}{r.year && ` (${r.year})`}{r.by && <>, <span class="entry-by">{r.by}</span></>}
+    <p>{r.facts.map((f, n) => <>{n > 0 && ' · '}<span class="entry-fact">{f.label}</span>{f.said && <> (<span class="entry-said" set:html={f.said} />)</>}{f.checked && <> <span class="entry-checked">{f.checked}</span></>}</>)}</p>
+    {r.notes.map((note) => <p class="entry-note">{r.notes.length > 1 && <>{note.label}: </>}<Fragment set:html={note.html} /></p>)}
+  </li>
+))}</ul>

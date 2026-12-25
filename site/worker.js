@@ -60,12 +60,21 @@ const cookie = (request, name) =>
     .map((c) => c.trim().split('='))
     .find(([k]) => k === name)?.[1];
 
+// Old addresses, without the trailing slash. RESERVED in src/lib/site.mjs keeps notes off them.
+const MOVED = { '/movies': '/watchlist/', '/watch-list': '/watchlist/' };
+
 export default {
   async fetch(request, env) {
     // || rather than ??, so an empty header still falls back to the cookie.
     const token = request.headers.get('Cf-Access-Jwt-Assertion') || cookie(request, 'CF_Authorization');
     if (!(await validAccessToken(token, env))) {
       return new Response('Forbidden', { status: 403, headers: { 'Content-Type': 'text/plain', 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' } });
+    }
+    // Pages that moved keep their old addresses working, filters included.
+    const { pathname, search } = new URL(request.url);
+    const movedTo = MOVED[pathname.replace(/\/$/, '')];
+    if (movedTo) {
+      return new Response(null, { status: 301, headers: { Location: `${movedTo}${search}`, 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, no-cache', 'Referrer-Policy': 'no-referrer' } });
     }
     const response = await env.ASSETS.fetch(request);
     const headers = new Headers(response.headers);

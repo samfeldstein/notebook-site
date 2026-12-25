@@ -9,10 +9,11 @@ import { Marked } from 'marked';
 import markedFootnote from 'marked-footnote';
 import yaml from 'js-yaml';
 import { parseNote } from '../../../scripts/lib/notes.mjs';
-import { parseLinks, relativeTarget } from '../../../scripts/lib/links.mjs';
+import { WATCHLIST_FILE, parseLinks, relativeTarget } from '../../../scripts/lib/links.mjs';
 import { recipeMarkdown, recipeText } from '../../../scripts/lib/recipes.mjs';
-import { BOOKS_FILE, LISTS as BOOK_LISTS, expandBooks, bookMarkers, bookProblems, loadBooksText } from '../../../scripts/lib/books.mjs';
-import { FILMS_FILE, LISTS, expandFilms, filmMarkers, filmProblems, loadFilmsText } from '../../../scripts/lib/films.mjs';
+import { BOOKS_FILE, LISTS as BOOK_LISTS, WHOLE_LIST, expandBooks, withoutWholeList, bookMarkers, bookProblems, loadBooksText } from '../../../scripts/lib/books.mjs';
+import { FILMS_FILE, LISTS, WATCHLIST, expandFilms, filmMarkers, filmProblems, loadFilmsText } from '../../../scripts/lib/films.mjs';
+import { bookRows } from './book-rows.mjs';
 import { movieRows } from './movie-rows.mjs';
 import { ROOT, MAX_BYTES, RESERVED } from './site.mjs';
 import { schemas } from './schemas.mjs';
@@ -112,7 +113,7 @@ function load() {
   }
 
   // The movie data, which counts only when Git tracks it, like every other file. It feeds the
-  // list notes' markers and the Movies page.
+  // list notes' markers and the Watchlist page.
   let films = [];
   if (tracked.has(FILMS_FILE)) {
     try {
@@ -124,11 +125,11 @@ function load() {
     const problems = filmProblems(films, null, { structural: true });
     if (problems.length) throw new Error(`${FILMS_FILE}: ${problems.slice(0, 5).join('; ')}`);
   }
+  const noteTitles = new Map([...pages.values()].filter((p) => p.kind === 'note').map((p) => [p.id, p.title]));
   const listPages = [...pages.values()].filter((p) => p.kind === 'note' && filmMarkers(p.body).length);
   if (listPages.length) {
-    // Lists that would build empty fail instead, since an empty watch list looks real on the phone.
+    // Lists that would build empty fail instead, since an empty list looks real on the phone.
     if (!tracked.has(FILMS_FILE)) fail(`${FILMS_FILE} isn't tracked, so these notes' movie lists would be empty; commit it`, listPages);
-    const noteTitles = new Map([...pages.values()].filter((p) => p.kind === 'note').map((p) => [p.id, p.title]));
     for (const page of listPages) {
       const unknown = filmMarkers(page.body).filter((name) => !LISTS[name]);
       if (unknown.length) throw new Error(`${page.file}: unknown movie list "${unknown[0]}" in a films marker`);
@@ -151,7 +152,11 @@ function load() {
     for (const page of bookPages) {
       const unknown = bookMarkers(page.body).filter((name) => !BOOK_LISTS[name]);
       if (unknown.length) throw new Error(`${page.file}: unknown reading list "${unknown[0]}" in a books marker`);
-      page.body = page.markdown = expandBooks(page.body, books);
+      // Reading List's whole list shows as rows with filters, after the note's own text. Search still
+      // reads the list as text.
+      if (bookMarkers(page.body).includes(WHOLE_LIST)) page.books = books;
+      page.markdown = expandBooks(withoutWholeList(page.body), books);
+      page.body = expandBooks(page.body, books);
     }
   }
 
@@ -219,7 +224,7 @@ function load() {
   const walkTokens = (token) => {
     if (token.type === 'link' || token.type === 'image') Object.assign(token, resolveHref(token.href));
   };
-  // Links, images, and raw HTML render the same in pages and in film text (the Movies page).
+  // Links, images, and raw HTML render the same in pages and in film text (the Watchlist page).
   const shared = {
     link(token) {
       const text = this.parser.parseInline(token.tokens);
@@ -271,29 +276,43 @@ function load() {
     },
   });
 
+  // What Sam wrote about a film or book renders as inline Markdown, on its own. This instance has no
+  // footnote extension, whose inline tokenizer fails outside a whole document.
+  const inline = new Marked({ gfm: true, walkTokens, renderer: shared });
+  const render = (md) => inline.parseInline(md);
+
   for (const page of pages.values()) {
     current = { file: page.file, ids: new Set(), headings: [], tasks: false };
     page.html = marked.parse(wikiToMarkdown(page.file, page.markdown));
+    if (page.books) page.bookRows = bookRows(page.books, { render });
     page.headings = current.headings;
     page.tasks = current.tasks;
   }
 
-  const byTitle = (a, b) => a.title.localeCompare(b.title, 'en', { sensitivity: 'base' });
-  for (const page of pages.values()) page.backlinks = [...(backlinks.get(page.file) ?? [])].map((f) => pages.get(f)).sort(byTitle);
+  // The watch list has no note, so the Watchlist page is what links from the reasons on it, and to a
+  // film's own note, count as coming from.
+  const watchlist = { file: WATCHLIST_FILE, title: WATCHLIST.title, url: '/watchlist/' };
+  current = { file: watchlist.file, ids: new Set(), headings: [], tasks: false };
+  for (const f of films.filter((x) => x.watch)) {
+    if (f.watch.why) render(f.watch.why);
+    if (f.note) resolveHref(`${f.note}.md`);
+  }
 
-  // The Movies page's rows. What Sam wrote about a film renders as inline Markdown, its links
-  // written as if from a root note, like the list notes'. An instance without the footnote
-  // extension, whose inline tokenizer fails outside a whole document, and without backlinks, since
-  // the list notes already link those pages.
-  const inline = new Marked({ gfm: true, walkTokens, renderer: shared });
-  current = { file: 'watch-list.md', ids: new Set(), headings: [], tasks: false, noBacklinks: true };
+  const byTitle = (a, b) => a.title.localeCompare(b.title, 'en', { sensitivity: 'base' });
+  for (const page of pages.values()) page.backlinks = [...(backlinks.get(page.file) ?? [])].map((f) => (f === watchlist.file ? watchlist : pages.get(f))).sort(byTitle);
+
+  // The Watchlist page's rows, their links written as if from a root note, like the list notes', and
+  // without backlinks: the list notes already link those pages, and the watch list is counted above.
+  current = { file: watchlist.file, ids: new Set(), headings: [], tasks: false, noBacklinks: true };
   const movies = movieRows(films, {
     noteUrl: (id) => pages.get(`${id}.md`)?.url ?? null,
-    render: (md) => inline.parseInline(md),
+    render,
   });
   current = null;
 
   return {
+    films,
+    noteTitles,
     movies,
     pages: all,
     notes: all.filter((p) => p.kind === 'note').sort(byTitle),

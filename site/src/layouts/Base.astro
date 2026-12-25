@@ -4,8 +4,8 @@ import '../styles/site.css';
 import icon from '../assets/icon.svg?url';
 import touchIcon from '../assets/apple-touch-icon.png?url';
 import BackScript from '../components/scripts/BackScript.astro';
+import EntriesScript from '../components/scripts/EntriesScript.astro';
 import FilterScript from '../components/scripts/FilterScript.astro';
-import MoviesScript from '../components/scripts/MoviesScript.astro';
 import SearchScript from '../components/scripts/SearchScript.astro';
 import TicksScript from '../components/scripts/TicksScript.astro';
 import TocScript from '../components/scripts/TocScript.astro';
@@ -21,13 +21,13 @@ interface Props {
   section: string;
   // Where Back goes with no history, when that isn't the section's index.
   up?: string;
-  // A page with nothing on it (the Movies page with no movie data) stays out of search engines.
+  // A page with nothing on it (the Watchlist page with no movie data) stays out of search engines.
   noindex?: boolean;
-  scripts?: ('filter' | 'movies' | 'search' | 'ticks' | 'toc' | 'wake')[];
+  scripts?: ('entries' | 'filter' | 'search' | 'ticks' | 'toc' | 'wake')[];
 }
 const { title, description, url, section, up: parent, scripts = [], noindex = false } = Astro.props;
-// Movies shows only when there's movie data (the public demo has none).
-const nav = [['notes', 'Notes'], ['recipes', 'Recipes'], ...(loadNotebook().movies.length ? [['movies', 'Movies']] : []), ['search', 'Search']];
+// Watchlist shows only when there's movie data (the public demo has none).
+const nav = [['notes', 'Notes'], ['recipes', 'Recipes'], ...(loadNotebook().movies.length ? [['watchlist', 'Watchlist']] : []), ['search', 'Search']];
 // A back button for phones, where the site may run as a home-screen app with no browser bar.
 // Without JavaScript, or with nothing to go back to, it goes up to the section, or home.
 const up = parent ?? (!section || url === `/${section}/` ? '/' : `/${section}/`);
@@ -59,8 +59,8 @@ const up = parent ?? (!section || url === `/${section}/` ? '/' : `/${section}/`)
 </main>
 {PUBLIC && <footer class="site-foot"><p>Made by <a href={AUTHOR_URL}>{AUTHOR}</a>. A demo built from sample notes, which are also the docs. <a href={REPO} rel="noreferrer">Code on GitHub</a>.</p></footer>}
 <BackScript />
+{scripts.includes('entries') && <EntriesScript />}
 {scripts.includes('filter') && <FilterScript />}
-{scripts.includes('movies') && <MoviesScript />}
 {scripts.includes('search') && <SearchScript />}
 {scripts.includes('ticks') && <TicksScript />}
 {scripts.includes('toc') && <TocScript />}

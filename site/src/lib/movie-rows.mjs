@@ -1,5 +1,5 @@
-// The Movies page's rows, one per entry in data/films.yaml, worked out at build time. Each row
-// carries the strings its list item's data attributes hold (what lib/movies.mjs filters and sorts
+// The Watchlist page's rows, one per entry in data/films.yaml, worked out at build time. Each row
+// carries the strings its list item's data attributes hold (what lib/entries.mjs filters and sorts
 // by in the browser) and what the item shows: a facts line, each fact with what Sam said for that
 // list, and the longer notes (why it's on the watch list, the comment on Movies I've Seen).
 import { BUCKETS, genresOf, isSeen, sortTitle } from '../../../scripts/lib/films.mjs';
@@ -23,7 +23,7 @@ export function movieRows(films, { noteUrl, render }) {
     if (f.favorite) views.push('favorite'), facts.push({ label: `Favorite #${favorites.indexOf(f) + 1}`, said: said(f.favorite.text) });
     if (f.party) views.push('party'), facts.push({ label: 'Watch party', said: said(f.party.text) });
     if (f.kate) views.push('kate'), facts.push({ label: `With Kate: ${f.kate.group === 'share' ? 'to share' : 'new to us both'}${f.kate.watched ? ', watched' : ''}`, said: said(f.kate.text) });
-    // Streaming results count only for the watch list, as on the Watch List note.
+    // Streaming results count only for the watch list.
     const s = f.watch && f.streaming;
     if (s) {
       // "Nothing listed" already says what its detail would ("nothing listed in the US").

@@ -1,0 +1,19 @@
+---
+// Every film and show in data/films.yaml, filtered, sorted, and picked from in the browser
+// (components/EntryList.astro), starting on Want to watch. Until 2026-12-25 it was
+// Movies, at /movies/; worker.js redirects that address.
+import Base from '../../layouts/Base.astro';
+import EntryList from '../../components/EntryList.astro';
+import { loadNotebook } from '../../lib/notebook.mjs';
+import { compare } from '../../lib/entries.mjs';
+import { plural } from '../../lib/format.mjs';
+
+// In A to Z order, the Sort menu's first choice; ties keep the file's order.
+const movies = loadNotebook().movies.toSorted(compare('title'));
+const views = [['want', 'Want to watch'], ['rewatch', 'Want to rewatch'], ['watched', 'Seen (anything)'], ['again', 'Seen: watch again'], ['not', 'Seen: not again'], ['unsorted', 'Seen: unsorted'], ['favorite', 'Favorites'], ['party', 'Watch party'], ['kate', 'With Kate'], ['all', 'Everything']];
+const kinds = [['movie', 'Movies'], ['miniseries', 'Miniseries'], ['tv', 'TV shows'], ['collection', 'Film series']];
+---
+<Base title="Watchlist" description={`${plural(movies.length, 'film')} and shows, filtered by list, any number of genres, decade, and where they stream.`} url="/watchlist/" section="watchlist" scripts={movies.length ? ['entries'] : []} noindex={movies.length === 0}>
+<h1>Watchlist</h1>
+{movies.length === 0 ? <p class="none">No movies or shows yet.</p> : <EntryList page="films" rows={movies} views={views} kinds={kinds} />}
+</Base>

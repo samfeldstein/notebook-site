@@ -20,4 +20,5 @@ export const OTHER = 'Other Highlights';
 
 export const COURSES = ['breakfast', 'entrees', 'soups', 'sides', 'breads', 'desserts', 'drinks', 'sauces', 'spices'];
 // Top-level paths the site uses for its own pages. A root note with one of these ids would collide.
-export const RESERVED = ['notes', 'recipes', 'movies', 'tags', 'search', 'readwise', 'highlights', 'static', '_astro', '404'];
+// movies and watch-list are old addresses that worker.js sends to /watchlist/.
+export const RESERVED = ['notes', 'recipes', 'watchlist', 'tags', 'search', 'readwise', 'highlights', 'static', '_astro', '404', 'movies', 'watch-list'];

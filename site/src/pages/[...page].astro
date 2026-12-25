@@ -2,6 +2,7 @@
 // Every note, recipe, Readwise, and highlight page, at its file's path without .md.
 import Base from '../layouts/Base.astro';
 import TagLinks from '../components/TagLinks.astro';
+import EntryList from '../components/EntryList.astro';
 import Toc from '../components/Toc.astro';
 import Backlinks from '../components/Backlinks.astro';
 import { loadNotebook } from '../lib/notebook.mjs';
@@ -16,7 +17,11 @@ const d = p.data;
 const facts = p.kind === 'recipe' ? recipeFacts(d) : [];
 const contents = p.kind === 'note' && p.headings.length >= 2;
 const by = [d.author, d.feed, d.category].filter(Boolean).join(' · ');
-const scripts = [contents && 'toc', p.kind === 'recipe' && 'wake', p.tasks && 'ticks'].filter(Boolean);
+// Reading List: its books show as a list with filters, after the note's text.
+const books = p.bookRows;
+const bookViews = [['to-read', 'To read'], ['to-reread', 'To reread'], ['read', 'Read'], ['all', 'Everything']];
+const bookKinds = [['book', 'Books'], ['story', 'Short stories'], ['series', 'Series']];
+const scripts = [books && 'entries', contents && 'toc', p.kind === 'recipe' && 'wake', p.tasks && 'ticks'].filter(Boolean);
 const highlightIndex = p.kind === 'readwise' ? '/readwise/' : '/highlights/';
 ---
 <Base title={p.title} description={describe(p)} url={p.url} section={sectionOf[p.kind]} up={upOf[p.kind]} scripts={scripts}>
@@ -28,5 +33,5 @@ const highlightIndex = p.kind === 'readwise' ? '/readwise/' : '/highlights/';
   ) : (
     <Fragment><p class="kicker"><a href={highlightIndex}>{p.kind === 'readwise' ? READWISE : OTHER}</a></p><h1>{p.title}</h1>{by && <p class="meta">{by}</p>}{d.summary && <p class="lede">{d.summary}</p>}{d.source_url && <p class="meta"><a href={d.source_url} rel="noreferrer">Original</a></p>}</Fragment>
   )
-}{p.tasks && <p class="ticks" hidden>Ticks stay on this device. <button type="button">Reset ticks</button></p>}</header>{contents && <Toc headings={p.headings} />}<div class="prose" set:html={p.html} /><Backlinks pages={p.backlinks} /></article>
+}{p.tasks && <p class="ticks" hidden>Ticks stay on this device. <button type="button">Reset ticks</button></p>}</header>{contents && <Toc headings={p.headings} />}<div class="prose" set:html={p.html} />{books && <EntryList page="books" rows={books} views={bookViews} kinds={bookKinds} />}<Backlinks pages={p.backlinks} /></article>
 </Base>

@@ -1,12 +1,13 @@
 // Word search, in the browser. Uses the same scoring as `notes.mjs find --words`, bundled in from
 // scripts/lib/score.mjs by the build. Readwise and highlights load only when included.
 import { scoreNote } from '../../../scripts/lib/score.mjs';
+import { resultUrl } from '../lib/entries.mjs';
 
 const form = document.querySelector('[data-search]');
 const status = document.querySelector('[data-status]');
 const results = document.querySelector('[data-results]');
 const LIMIT = 50;
-const LABELS = { note: 'note', recipe: 'recipe', readwise: 'Readwise', highlight: 'highlight' };
+const LABELS = { page: 'page', note: 'note', recipe: 'recipe', readwise: 'Readwise', highlight: 'highlight' };
 
 const cache = {};
 const load = (name) =>
@@ -49,7 +50,8 @@ async function search() {
   const kind = f.kind.value;
   const matches = [];
   for (const e of entries) {
-    if (kind && e.kind !== kind) continue;
+    // The Watchlist page counts as a note, which the watch list used to be.
+    if (kind && (e.kind === 'page' ? 'note' : e.kind) !== kind) continue;
     const m = scoreNote(e, query);
     if (m) matches.push({ e, score: m.score });
   }
@@ -59,7 +61,7 @@ async function search() {
     : 'No matches.';
   results.innerHTML = matches
     .slice(0, LIMIT)
-    .map(({ e }) => `<li><a href="${esc(e.url)}">${esc(e.title)}</a><span class="kind">${LABELS[e.kind]}</span>${e.summary ? `<p>${esc(e.summary)}</p>` : ''}</li>`)
+    .map(({ e }) => `<li><a href="${esc(e.filters ? resultUrl(e, query) : e.url)}">${esc(e.title)}</a><span class="kind">${LABELS[e.kind]}</span>${e.summary ? `<p>${esc(e.summary)}</p>` : ''}</li>`)
     .join('');
 }
 
