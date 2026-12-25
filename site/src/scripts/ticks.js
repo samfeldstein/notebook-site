@@ -3,13 +3,10 @@
 // item's text (a second item with the same text is "Text #2"). An item whose text changes in the
 // note loses its tick; one the note now marks the same way is dropped from the record. Reset puts
 // every box back to the note. Without JavaScript the boxes stay disabled, so nothing pretends to save.
-// A note with a `cleared:` date (the Grocery List, after each trip) passes it as the bar's
-// data-epoch; ticks saved under another one are from an earlier trip and are dropped.
 const boxes = [...document.querySelectorAll('.prose li.task > label > input, .prose li.task > p > label > input')];
 const bar = document.querySelector('.ticks');
 if (boxes.length && bar) {
   const key = `ticks:${location.pathname}`;
-  const epoch = bar.dataset?.epoch ?? '';
   // Reading localStorage throws where the browser blocks it; then ticks last only for the visit.
   let store = null;
   try { store = localStorage; } catch {}
@@ -18,13 +15,10 @@ if (boxes.length && bar) {
     const value = JSON.parse(store?.getItem(key) ?? '{}');
     if (value && typeof value === 'object' && !Array.isArray(value)) stored = value;
   } catch {}
-  const storedEpoch = stored['@cleared'] ?? '';
-  delete stored['@cleared'];
-  if (storedEpoch !== epoch) stored = {};
   const saved = {};
   const write = () => {
     try {
-      if (Object.keys(saved).length) store?.setItem(key, JSON.stringify(epoch ? { ...saved, '@cleared': epoch } : saved));
+      if (Object.keys(saved).length) store?.setItem(key, JSON.stringify(saved));
       else store?.removeItem(key);
     } catch {}
   };
@@ -45,7 +39,7 @@ if (boxes.length && bar) {
       write();
     });
   }
-  if (Object.keys(saved).length !== Object.keys(stored).length || storedEpoch !== epoch) write();
+  if (Object.keys(saved).length !== Object.keys(stored).length) write();
 
   bar.querySelector('button').addEventListener('click', () => {
     for (const box of boxes) box.checked = box.defaultChecked;

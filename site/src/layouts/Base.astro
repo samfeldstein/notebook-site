@@ -8,7 +8,6 @@ import FilterScript from '../components/scripts/FilterScript.astro';
 import MoviesScript from '../components/scripts/MoviesScript.astro';
 import SearchScript from '../components/scripts/SearchScript.astro';
 import TicksScript from '../components/scripts/TicksScript.astro';
-import GroceryScript from '../components/scripts/GroceryScript.astro';
 import TocScript from '../components/scripts/TocScript.astro';
 import WakeScript from '../components/scripts/WakeScript.astro';
 import { PUBLIC, SITE_URL, AUTHOR, AUTHOR_URL, REPO } from '../lib/site.mjs';
@@ -24,7 +23,7 @@ interface Props {
   up?: string;
   // A page with nothing on it (the Movies page with no movie data) stays out of search engines.
   noindex?: boolean;
-  scripts?: ('filter' | 'grocery' | 'movies' | 'search' | 'ticks' | 'toc' | 'wake')[];
+  scripts?: ('filter' | 'movies' | 'search' | 'ticks' | 'toc' | 'wake')[];
 }
 const { title, description, url, section, up: parent, scripts = [], noindex = false } = Astro.props;
 // Movies shows only when there's movie data (the public demo has none).
@@ -64,7 +63,6 @@ const up = parent ?? (!section || url === `/${section}/` ? '/' : `/${section}/`)
 {scripts.includes('movies') && <MoviesScript />}
 {scripts.includes('search') && <SearchScript />}
 {scripts.includes('ticks') && <TicksScript />}
-{scripts.includes('grocery') && <GroceryScript />}
 {scripts.includes('toc') && <TocScript />}
 {scripts.includes('wake') && <WakeScript />}
 </body>
