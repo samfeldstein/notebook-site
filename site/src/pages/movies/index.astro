@@ -9,7 +9,8 @@ import { plural } from '../../lib/format.mjs';
 
 // In A to Z order, the Sort menu's first choice; ties keep the file's order.
 const movies = loadNotebook().movies.toSorted(compare('title'));
-const genres = [...GENRES, ...new Set(movies.map((m) => m.genre))].filter((g, i, all) => g && all.indexOf(g) === i && movies.some((m) => m.genre === g));
+const used = new Set(movies.flatMap((m) => m.genres.split('; ')).filter(Boolean));
+const genres = [...new Set([...GENRES, ...used])].filter((g) => used.has(g));
 const decades = [...new Set(movies.map((m) => m.decade).filter(Boolean))].sort();
 const shown = movies.filter((m) => matches({ ...m, text: '' }, DEFAULTS)).length;
 const views = [['want', 'Want to watch'], ['rewatch', 'Want to rewatch'], ['watched', 'Seen (anything)'], ['again', 'Seen: watch again'], ['not', 'Seen: not again'], ['unsorted', 'Seen: unsorted'], ['favorite', 'Favorites'], ['party', 'Watch party'], ['kate', 'With Kate'], ['all', 'Everything']];
@@ -35,7 +36,7 @@ const kinds = [['movie', 'Movies'], ['miniseries', 'Miniseries'], ['tv', 'TV sho
 <p class="meta movie-count" aria-live="polite">{plural(shown, 'film')}</p>
 <p class="none movie-none" hidden={shown > 0}>No films match.</p>
 <ul class="list movie-list">{movies.map((m) => (
-  <li hidden={!matches({ ...m, text: '' }, DEFAULTS)} data-i={m.i} data-views={m.views} data-genre={m.genre} data-decade={m.decade} data-kind={m.kind} data-mine={m.mine} data-year={m.year} data-sort={m.sort} data-rank={m.rank}>
+  <li hidden={!matches({ ...m, text: '' }, DEFAULTS)} data-i={m.i} data-views={m.views} data-genres={m.genres} data-decade={m.decade} data-kind={m.kind} data-mine={m.mine} data-year={m.year} data-sort={m.sort} data-rank={m.rank}>
     {m.url ? <a class="movie-title" href={m.url}>{m.title}</a> : <strong class="movie-title">{m.title}</strong>}{m.year && ` (${m.year})`}
     <p>{m.facts.map((f, n) => <>{n > 0 && ' · '}<span class="movie-fact">{f.label}</span>{f.said && <> (<span class="movie-said" set:html={f.said} />)</>}{f.checked && <> <span class="movie-checked">{f.checked}</span></>}</>)}</p>
     {m.notes.map((note) => <p class="movie-note">{m.notes.length > 1 && <>{note.label}: </>}<Fragment set:html={note.html} /></p>)}

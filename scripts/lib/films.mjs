@@ -10,7 +10,10 @@
 
 export const FILMS_FILE = 'data/films.yaml';
 
-// Movies I've Seen's genre headings, in the note's order.
+// The genre names films, shows, and books share. An entry's `genres` holds one or more, separated by
+// "; ", for what it is and what it's about, like "Sci-fi; Artificial intelligence". The first is its
+// main genre. Movies I've Seen groups films under their main genre, in this order. Keep the list
+// short: add a name only when Sam would look for it, and add it here first.
 export const GENRES = [
   'Westerns',
   'Action and thrillers',
@@ -25,8 +28,69 @@ export const GENRES = [
   'Animation and family',
   'Drama',
   'Documentaries',
-  'Stand-up, specials, and TV',
+  'Stand-up, specials, and TV', // a show with a story has a real genre, and kind: tv or miniseries
+  'Nonfiction', // books; a film or show is under Documentaries
+  'Biography', // a real person's life, whether told as fact or as drama
+  'Kids and family', // books; a film or show is under Animation and family
+  'Romance',
+  'Mystery',
+  'Sports',
+  'Food',
+  'Movies and show business',
+  'Business',
+  'Religion',
+  'Artificial intelligence', // about thinking machines, not just set in the future
 ];
+
+// Two genres go by one name for films and shows and another for books. A search for either name finds
+// both, so one question fits both files.
+const FILM_ONLY = { Documentaries: 'Nonfiction', 'Animation and family': 'Kids and family' };
+const BOOK_ONLY = { Nonfiction: 'Documentaries', 'Kids and family': 'Animation and family' };
+const SAME_AS = { ...FILM_ONLY, ...BOOK_ONLY };
+
+// An entry's genres as written, the main one first: [] when it has none or the field isn't text.
+export const genresOf = (entry) => (typeof entry?.genres === 'string' ? entry.genres.split(';').map((g) => g.trim()).filter(Boolean) : []);
+
+// The genre names in "sci-fi; Drama", spelled as in GENRES and without repeats. Throws on a name
+// that isn't in the list, and on none. kind is film or book when the genres are for an entry: then
+// it also throws on a name only the other kind uses.
+export function parseGenres(text, kind) {
+  const names = genresOf({ genres: text }).map((g) => GENRES.find((name) => name.toLowerCase() === g.toLowerCase()) ?? g);
+  const unknown = names.filter((g) => !GENRES.includes(g));
+  if (unknown.length || !names.length) {
+    throw new Error(`${unknown.length ? `Not a genre: ${unknown.join('; ')}.` : 'No genre given.'} Use one or more of these, separated by semicolons: ${GENRES.join('; ')}.`);
+  }
+  const others = { film: BOOK_ONLY, book: FILM_ONLY }[kind] ?? {};
+  const wrong = names.find((g) => others[g]);
+  if (wrong) throw new Error(`${wrong} is for ${kind === 'film' ? 'books; for a film or show' : 'films and shows; for a book'}, use ${others[wrong]}.`);
+  return [...new Set(names)];
+}
+
+// Whether an entry has every genre in names.
+export function hasGenres(entry, names) {
+  const genres = genresOf(entry);
+  return names.every((g) => genres.includes(g) || genres.includes(SAME_AS[g]));
+}
+
+// Tidies genres typed by hand, as a data file is read: a blank line is no genres, and a YAML list
+// becomes the text form, without its blank items.
+export function tidyGenres(entry) {
+  if (entry?.genres === null) delete entry.genres;
+  else if (Array.isArray(entry?.genres) && entry.genres.every((g) => g === null || typeof g === 'string')) entry.genres = entry.genres.filter(Boolean).join('; ');
+}
+
+// What's wrong with an entry's genres, for notes check. The site build doesn't stop on these.
+export function genreProblems(entry, kind) {
+  if (entry.genres !== undefined && typeof entry.genres !== 'string') return []; // reported as a wrong type
+  const genres = genresOf(entry);
+  if (!genres.length) return ['has no genres'];
+  try {
+    const parsed = parseGenres(entry.genres, kind).join('; ');
+    return parsed === entry.genres ? [] : [`genres should be written "${parsed}"`];
+  } catch (err) {
+    return [err.message];
+  }
+}
 
 export const KINDS = ['miniseries', 'tv', 'collection']; // no kind: a movie
 export const VERDICTS = ['again', 'not', 'unsorted'];
@@ -36,9 +100,10 @@ const SHAPE = {
   title: null,
   year: null,
   kind: null,
+  genres: null,
   note: null,
   watch: ['why', 'rewatch'],
-  seen: ['verdict', 'genre', 'comment'],
+  seen: ['verdict', 'comment'],
   favorite: ['rank', 'text'],
   party: ['text'],
   kate: ['group', 'text', 'watched'],
@@ -71,13 +136,19 @@ export function findFilm(films, title, year) {
 export const filmKey = (title, year) =>
   `${String(title ?? '').toLowerCase().replaceAll('&', ' and ').replace(/['’‘ʼ`]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()}|${year ?? ''}`;
 
+// An object with these keys first, in this order. Any other key follows, so writing never drops one.
+export const inOrder = (value, keys) => {
+  const known = keys.filter((k) => value[k] !== undefined).map((k) => [k, value[k]]);
+  return Object.fromEntries([...known, ...Object.entries(value).filter(([k]) => !keys.includes(k))]);
+};
+
 // The entry with its keys in the file's order, so writing the file is canonical.
 export function orderEntry(entry) {
   const out = {};
   for (const [key, sub] of Object.entries(SHAPE)) {
     if (entry[key] === undefined) continue;
     if (!sub || typeof entry[key] !== 'object') out[key] = entry[key];
-    else out[key] = Object.fromEntries(sub.filter((k) => entry[key][k] !== undefined).map((k) => [k, entry[key][k]]));
+    else out[key] = inOrder(entry[key], sub);
   }
   for (const key of Object.keys(entry)) if (!(key in SHAPE)) out[key] = entry[key];
   return out;
@@ -87,10 +158,29 @@ export function orderEntry(entry) {
 export const dumpFilms = (yaml, films) =>
   films.length ? yaml.dump(films.map(orderEntry), { schema: yaml.FAILSAFE_SCHEMA, lineWidth: -1, noRefs: true }) : '[]\n';
 
-export const loadFilmsText = (yaml, text) => yaml.load(text, { schema: yaml.FAILSAFE_SCHEMA }) ?? [];
+export function loadFilmsText(yaml, text) {
+  const films = yaml.load(text, { schema: yaml.FAILSAFE_SCHEMA }) ?? [];
+  for (const f of Array.isArray(films) ? films : []) {
+    tidyGenres(f);
+    moveSeenGenre(f);
+  }
+  return films;
+}
+
+// Until 2026-12-25 a film had one genre, in seen.genre. An entry from an older branch still might, so
+// it moves into genres as the file is read; check then reports the file, and films fmt saves the move.
+function moveSeenGenre(f) {
+  if (f?.seen?.genre === undefined) return;
+  const from = { genres: f.seen.genre ?? '' };
+  tidyGenres(from);
+  if (typeof from.genres !== 'string' || (f.genres !== undefined && typeof f.genres !== 'string')) return;
+  delete f.seen.genre;
+  const genres = [...new Set([...genresOf(f), ...genresOf(from)])];
+  if (genres.length) f.genres = genres.join('; ');
+}
 
 // Problems with the entries, as strings. noteTitles maps a note id to its title, for `note` fields.
-// structural leaves out the consistency rules (duplicates, ranks, note titles, entries on no list),
+// structural leaves out the consistency rules (duplicates, ranks, note titles, genres, entries on no list),
 // which notes check reports: the site build fails only on shape errors (unknown fields, bad values),
 // and a failed build leaves the last deploy live.
 export function filmProblems(films, noteTitles = null, { structural = false } = {}) {
@@ -125,6 +215,7 @@ export function filmProblems(films, noteTitles = null, { structural = false } = 
     if (!structural && typeof f.title === 'string' && / \(\d{4}\)$/.test(f.title)) add('title ends with a year; move it to year');
     if (typeof f.year === 'string' && !/^\d{4}$/.test(f.year)) add(`year "${f.year}" should be four digits`);
     if (f.kind !== undefined && !KINDS.includes(f.kind)) add(`kind "${f.kind}" should be ${KINDS.join(', ')}, or left out for a movie`);
+    if (!structural) genreProblems(f, 'film').forEach(add);
     if (f.watch?.rewatch !== undefined && f.watch.rewatch !== 'yes') add('watch.rewatch should be yes, or left out');
     if (f.watch && f.kind === 'collection') add("a film series can't be on the watch list; add its films");
     if (f.seen && !VERDICTS.includes(f.seen.verdict)) add(`seen.verdict should be ${VERDICTS.join(', ')}`);
@@ -196,10 +287,11 @@ function watchList(test) {
 function seenList(verdict) {
   return {
     filter: (f) => f.seen?.verdict === verdict,
-    // Grouped by genre, in the note's genre order; other genres after, then films with none.
+    // Grouped by main genre, in GENRES order; names not in it after, then films with none.
     render(items, ctx) {
-      const genres = [...GENRES, ...new Set(items.map(({ f }) => f.seen.genre ?? '').filter((g) => g && !GENRES.includes(g)))];
-      const groups = [...genres, ''].map((g) => [g, items.filter(({ f }) => (f.seen.genre ?? '') === g).sort(byYear)]);
+      const main = (f) => genresOf(f)[0] ?? '';
+      const genres = [...GENRES, ...new Set(items.map(({ f }) => main(f)).filter((g) => g && !GENRES.includes(g)))];
+      const groups = [...genres, ''].map((g) => [g, items.filter(({ f }) => main(f) === g).sort(byYear)]);
       return groups
         .filter(([, list]) => list.length)
         .map(([g, list]) => `### ${g || 'Other'}\n\n${list.map(({ f }) => withText(`- ${titleText(f, ctx, true)}`, f.seen.comment)).join('\n')}`)

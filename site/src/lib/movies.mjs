@@ -20,7 +20,7 @@ export function matches(d, s) {
   const words = fold(s.q).split(/\s+/).filter(Boolean);
   return (
     d.views.split(' ').includes(s.view || 'all') &&
-    (!s.genre || d.genre === s.genre) &&
+    (!s.genre || d.genres.split('; ').includes(s.genre)) &&
     (!s.decade || d.decade === s.decade) &&
     (!s.kind || d.kind === s.kind) &&
     (!s.mine || d.mine === 'yes') &&
@@ -128,7 +128,7 @@ export function init({ document, location, history, random }) {
     }
     count.textContent = `${shown} ${shown === 1 ? 'film' : 'films'}`;
     none.hidden = shown > 0;
-    none.textContent = ['No films match.', s.genre && 'Genre is known only for films on Movies I’ve Seen.', s.mine && 'Streaming is checked only for the watch list.'].filter(Boolean).join(' ');
+    none.textContent = ['No films match.', s.mine && 'Streaming is checked only for the watch list.'].filter(Boolean).join(' ');
     remember(s);
   }
 

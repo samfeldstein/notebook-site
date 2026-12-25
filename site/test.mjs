@@ -141,7 +141,7 @@ const { movieRows } = await import('./src/lib/movie-rows.mjs');
 const { matches, compare, choosePick, fold, DEFAULTS, stateFromSearch, searchFor, moreIsSet } = await import('./src/lib/movies.mjs');
 const MOVIE_DATA = [
   { title: 'Crazy Heart', year: '2009', watch: { why: 'See *Badlands* and [Rio Bravo](rio-bravo.md).' }, streaming: { checked: '2026-12-03', where: 'mine', detail: 'Netflix', fix: 'checked by hand' } },
-  { title: 'Rio Bravo', year: '1959', note: 'rio-bravo', seen: { verdict: 'again', genre: 'Westerns', comment: 'Hawks.' }, favorite: { rank: '10', text: 'the best' }, party: { text: '' } },
+  { title: 'Rio Bravo', year: '1959', note: 'rio-bravo', genres: 'Westerns; Stand-up, specials, and TV', seen: { verdict: 'again', comment: 'Hawks.' }, favorite: { rank: '10', text: 'the best' }, party: { text: '' } },
   { title: 'The Thing', year: '1982', favorite: { rank: '2' }, watch: { why: 'Again.', rewatch: 'yes' } },
   { title: 'Jaws', kate: { group: 'share', text: 'summer' } },
   { title: 'Amélie', year: '2001', seen: { verdict: 'not' }, streaming: { checked: '2026-12-03', where: 'mine' } },
@@ -158,9 +158,9 @@ test('movie rows carry the strings the page filters by, and facts paired with wh
   assert.equal(rio.url, '/rio-bravo/');
   assert.equal(crazy.url, '');
   assert.equal(thing.sort, 'thing');
-  assert.deepEqual(rio.facts.map((f) => f.label), ['Seen: watch again', 'Westerns', 'Favorite #2', 'Watch party']);
-  assert.equal(rio.facts[2].said, '<i>the best</i>');
-  assert.equal(rio.facts[3].said, '', 'empty party text says nothing');
+  assert.deepEqual(rio.facts.map((f) => f.label), ['Seen: watch again', 'Westerns', 'Stand-up, specials, and TV', 'Favorite #2', 'Watch party']);
+  assert.equal(rio.facts[3].said, '<i>the best</i>');
+  assert.equal(rio.facts[4].said, '', 'empty party text says nothing');
   assert.equal(thing.facts.find((f) => f.label.startsWith('Favorite')).label, 'Favorite #1', 'numbered by position in rank order');
   assert.deepEqual(crazy.facts.at(-1), { label: 'On my TV: Netflix', checked: '(checked 2026-12-03; corrected by hand: checked by hand)' });
   assert.deepEqual(crazy.notes, [{ label: 'Watch list', html: '<i>See *Badlands* and [Rio Bravo](rio-bravo.md).</i>' }]);
@@ -173,7 +173,8 @@ test('movie filters match on views, genre, decade, kind, my TV, and folded words
   assert.deepEqual([crazy, rio, thing, jaws, amelie].map((r) => matches(r, DEFAULTS)), [true, false, false, false, false], 'default is want to watch');
   const all = { ...DEFAULTS, view: 'all' };
   assert.ok(matches(rio, { ...all, genre: 'Westerns', decade: '1950' }));
-  assert.ok(!matches(crazy, { ...all, genre: 'Westerns' }));
+  assert.ok(matches(rio, { ...all, genre: 'Stand-up, specials, and TV' }), 'a second genre counts, commas and all');
+  assert.ok(!matches(crazy, { ...all, genre: 'Westerns' }), 'a film with no genres');
   assert.ok(matches(crazy, { ...all, mine: true }));
   assert.ok(!matches(rio, { ...all, mine: true }));
   assert.ok(!matches(rio, { ...all, kind: 'tv' }));
@@ -236,6 +237,7 @@ const MOVIE_FILMS = `- title: Crazy Heart
     detail: Max
 - title: Rio Bravo
   year: 1959
+  genres: Westerns; Comedy
   note: rio-bravo
   favorite:
     rank: 1
@@ -255,6 +257,8 @@ test('the Movies page lists every film, renders the default view, and needs trac
   assert.match(page, /The Zany &amp; Furious/);
   assert.match(page, /See <em>Badlands<\/em>, <a href="\/rio-bravo\/">Rio Bravo<\/a>, <a href="https:\/\/example\.com\/x" rel="noreferrer">a story<\/a>, and x\[\^1\] &lt;b&gt;\./);
   assert.match(page, /<span class="movie-fact">Favorite #1<\/span> \(<span class="movie-said"><a href="\/rio-bravo\/"><em>the best<\/em><\/a><\/span>\)/);
+  assert.match(page, /data-genres="Westerns; Comedy"/);
+  assert.match(page, /<option value="">Any<\/option><option value="Westerns">Westerns<\/option><option value="Comedy">Comedy<\/option><\/select>/, 'one choice per genre in use, in the list\'s order');
   assert.match(page, /<button type="button" data-pick>/);
   assert.match(page, /<span class="movie-fact">Want to watch<\/span> · <span class="movie-fact">On my TV: Max<\/span> <span class="movie-checked">\(checked 2026-12-03\)<\/span>/, 'the check date is kept out of the searched facts');
   assert.match(page, /src="\/_astro\/[^"]*\.js"/);
@@ -266,6 +270,11 @@ test('the Movies page lists every film, renders the default view, and needs trac
   assert.match(s.page('movies'), /No movies yet\./);
   assert.match(s.page('movies'), /<meta name="robots" content="noindex, nofollow">/);
   assert.doesNotMatch(s.page('rio-bravo'), /href="\/movies\/"/, 'no data, no nav link');
+  // Neither a genre the list doesn't have nor an entry from before genres stops a deploy.
+  s.rebuild({ 'data/films.yaml': '- title: Duel\n  genres: Trucks\n  seen:\n    verdict: again\n- title: Shane\n  seen:\n    verdict: again\n    genre: Westerns\n', 'seen.md': note('Seen', { body: '<!-- films: seen-again -->' }) });
+  assert.equal(s.code, 0, s.output);
+  assert.match(s.page('movies'), /<option value="Westerns">Westerns<\/option><option value="Trucks">Trucks<\/option>/);
+  assert.match(s.page('seen'), /<h3 id="westerns">[\s\S]*Shane[\s\S]*<h3 id="trucks">[\s\S]*Duel/);
   s.rebuild({ 'data/films.yaml': 'title: Duel\n' });
   assert.notEqual(s.code, 0, 'a mapping instead of a list fails the build');
   s.cleanup();

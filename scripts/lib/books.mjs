@@ -7,11 +7,12 @@
 //   title    plain text
 //   author   optional
 //   kind     story or series; left out for a book
+//   genres   one or more names from films.mjs's GENRES, separated by "; ", the main one first
 //   want     on the reading list: { why, reread }. why is inline Markdown (links written as if
 //            from a root note); reread: yes puts it under To reread.
 //   read     finished: { date, comment }, both optional; date is YYYY-MM-DD, the last time read.
 
-import { filmKey, escapeTitle } from './films.mjs';
+import { filmKey, escapeTitle, inOrder, genreProblems, tidyGenres } from './films.mjs';
 
 export const BOOKS_FILE = 'data/books.yaml';
 export const KINDS = ['story', 'series']; // no kind: a book
@@ -21,6 +22,7 @@ const SHAPE = {
   title: null,
   author: null,
   kind: null,
+  genres: null,
   want: ['why', 'reread'],
   read: ['date', 'comment'],
 };
@@ -51,7 +53,7 @@ function orderEntry(entry) {
   for (const [key, sub] of Object.entries(SHAPE)) {
     if (entry[key] === undefined) continue;
     if (!sub || typeof entry[key] !== 'object') out[key] = entry[key];
-    else out[key] = Object.fromEntries(sub.filter((k) => entry[key][k] !== undefined).map((k) => [k, entry[key][k]]));
+    else out[key] = inOrder(entry[key], sub);
   }
   for (const key of Object.keys(entry)) if (!(key in SHAPE)) out[key] = entry[key];
   return out;
@@ -61,10 +63,14 @@ function orderEntry(entry) {
 export const dumpBooks = (yaml, books) =>
   books.length ? yaml.dump(books.map(orderEntry), { schema: yaml.FAILSAFE_SCHEMA, lineWidth: -1, noRefs: true }) : '[]\n';
 
-export const loadBooksText = (yaml, text) => yaml.load(text, { schema: yaml.FAILSAFE_SCHEMA }) ?? [];
+export function loadBooksText(yaml, text) {
+  const books = yaml.load(text, { schema: yaml.FAILSAFE_SCHEMA }) ?? [];
+  if (Array.isArray(books)) books.forEach(tidyGenres);
+  return books;
+}
 
 // Problems with the entries, as strings. structural leaves out the consistency rules (duplicates,
-// entries on no list, a read book still on the list), which notes check reports: the site build
+// entries on no list, a read book still on the list, genres), which notes check reports: the site build
 // fails only on shape errors, and a failed build leaves the last deploy live.
 export function bookProblems(books, { structural = false } = {}) {
   if (!Array.isArray(books)) return ['should be a list of entries'];
@@ -98,6 +104,7 @@ export function bookProblems(books, { structural = false } = {}) {
     if (b.want && typeof b.want === 'object' && b.want.reread !== undefined && b.want.reread !== 'yes') add('want.reread should be yes, or left out');
     if (typeof b.read?.date === 'string' && !/^\d{4}-\d{2}-\d{2}$/.test(b.read.date)) add(`read.date "${b.read.date}" should be YYYY-MM-DD`);
     if (structural) return;
+    genreProblems(b, 'book').forEach(add);
     if (!b.want && !b.read) add('is on no list (want, read)');
     if (b.want && b.read && b.want.reread !== 'yes') add('is read but still on the reading list: drop want, or set want.reread: yes to reread it');
     if (typeof b.title === 'string') {

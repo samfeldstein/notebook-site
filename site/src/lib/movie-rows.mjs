@@ -2,7 +2,7 @@
 // carries the strings its list item's data attributes hold (what lib/movies.mjs filters and sorts
 // by in the browser) and what the item shows: a facts line, each fact with what Sam said for that
 // list, and the longer notes (why it's on the watch list, the comment on Movies I've Seen).
-import { BUCKETS, isSeen, sortTitle } from '../../../scripts/lib/films.mjs';
+import { BUCKETS, genresOf, isSeen, sortTitle } from '../../../scripts/lib/films.mjs';
 
 const WHERE_LABELS = new Map(BUCKETS);
 const SEEN_LABELS = { again: 'Seen: watch again', not: 'Seen: not again', unsorted: 'Seen: unsorted' };
@@ -19,7 +19,7 @@ export function movieRows(films, { noteUrl, render }) {
     if (f.watch?.rewatch) views.push('rewatch'), facts.push({ label: 'Want to rewatch' });
     if (isSeen(f)) views.push('watched');
     if (f.seen) views.push(f.seen.verdict), facts.push({ label: SEEN_LABELS[f.seen.verdict] ?? 'Seen' });
-    if (f.seen?.genre) facts.push({ label: f.seen.genre });
+    for (const label of genresOf(f)) facts.push({ label });
     if (f.favorite) views.push('favorite'), facts.push({ label: `Favorite #${favorites.indexOf(f) + 1}`, said: said(f.favorite.text) });
     if (f.party) views.push('party'), facts.push({ label: 'Watch party', said: said(f.party.text) });
     if (f.kate) views.push('kate'), facts.push({ label: `With Kate: ${f.kate.group === 'share' ? 'to share' : 'new to us both'}${f.kate.watched ? ', watched' : ''}`, said: said(f.kate.text) });
@@ -41,7 +41,7 @@ export function movieRows(films, { noteUrl, render }) {
       year: f.year ?? '',
       url: (f.note && noteUrl(f.note)) || '',
       views: views.join(' '),
-      genre: f.seen?.genre ?? '',
+      genres: genresOf(f).join('; '),
       decade: f.year ? `${f.year.slice(0, 3)}0` : '',
       mine: s?.where === 'mine' ? 'yes' : '',
       kind: f.kind ?? 'movie',
