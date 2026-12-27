@@ -43,6 +43,6 @@ const has = (key) => Object.hasOwn(defaults, key);
   <li hidden={!shows(r)} data-i={r.i} data-views={r.views} data-genres={r.genres} data-decade={r.decade} data-kind={r.kind} data-mine={r.mine} data-year={r.year} data-sort={r.sort} data-rank={r.rank}>
     {r.url ? <a class="entry-title" href={r.url}>{r.title}</a> : <strong class="entry-title">{r.title}</strong>}{r.year && ` (${r.year})`}{r.by && <>, <span class="entry-by">{r.by}</span></>}
     <p>{r.facts.map((f, n) => <>{n > 0 && ' · '}<span class="entry-fact">{f.label}</span>{f.said && <> (<span class="entry-said" set:html={f.said} />)</>}{f.checked && <> <span class="entry-checked">{f.checked}</span></>}</>)}</p>
-    {r.notes.map((note) => <p class="entry-note">{r.notes.length > 1 && <>{note.label}: </>}<Fragment set:html={note.html} /></p>)}
+    {r.notes.map((note) => <p class="entry-note">{(note.labeled || r.notes.length > 1) && <>{note.label}: </>}<Fragment set:html={note.html} /></p>)}
   </li>
 ))}</ul>

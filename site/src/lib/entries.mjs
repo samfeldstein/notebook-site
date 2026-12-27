@@ -37,9 +37,10 @@ export function matches(d, s) {
     (!s.mine || d.mine === 'yes') &&
     // A four-digit word is a year or part of a title (1917, Blade Runner 2049), never a date in
     // what Sam wrote ("added 2026-11-28"). It can be in parentheses, as titles are written: (1979).
+    // Books have no year, so for them it's a word like any other ("the 1981 radio drama").
     words.every((w) => {
       const [, year] = w.match(/^\(?(\d{4})\)?$/) ?? [];
-      return year ? d.year === year || fold(d.sort).includes(year) : (d.text ?? '').includes(w);
+      return year ? d.year === year || fold(d.sort).includes(year) || (d.year === undefined && (d.text ?? '').includes(year)) : (d.text ?? '').includes(w);
     })
   );
 }

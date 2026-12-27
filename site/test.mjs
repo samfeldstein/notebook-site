@@ -123,7 +123,8 @@ const READING = note('Reading List', { body: '## To read\n\n<!-- books: to-read 
 const WHOLE_READING = note('Reading List', { body: 'My books.\n\n<!-- books: all (generated) -->' });
 
 test('Reading List shows its whole list as rows with filters, starting on To read', () => {
-  const s = site({ tracked: { 'data/books.yaml': BOOKS, 'reading-list.md': WHOLE_READING, 'rio-bravo.md': note('Rio Bravo') } });
+  const solo = "- title: Solo\n  editions:\n    audio: Read by [Someone](https://x.com/).\n  want:\n    why: ''\n";
+  const s = site({ tracked: { 'data/books.yaml': BOOKS + solo, 'reading-list.md': WHOLE_READING, 'rio-bravo.md': note('Rio Bravo') } });
   assert.equal(s.code, 0, s.output);
   const page = s.page('reading-list');
   assert.match(page, /<p>My books\.<\/p>[\s\S]*<form class="entry-filters" data-entries="books"/, 'the note\'s own text, then the filters');
@@ -131,7 +132,8 @@ test('Reading List shows its whole list as rows with filters, starting on To rea
   assert.match(page, /<li data-i="0"[^>]*><strong class="entry-title">Rio Bravo<\/strong>, <span class="entry-by">B\.H\. McCampbell<\/span>/);
   assert.match(page, /See <a href="\/rio-bravo\/">Rio Bravo<\/a>\./);
   assert.match(page, /<li hidden[^>]*data-views="all read"[\s\S]*Dune/, 'a read book starts hidden');
-  assert.match(page, /1 book</);
+  assert.match(page, /<p class="entry-note">Audio: Read by <a href="https:\/\/x\.com\/"[^>]*>Someone<\/a>\.<\/p>/, 'one pick alone still says which it is');
+  assert.match(page, /2 books</);
   assert.doesNotMatch(page, /name="(sort|decade|mine)"|data-pick|books:|class="toc"/);
   assert.match(page, /<script type="module" src="\/_astro\/Entries/);
   assert.match(s.page('rio-bravo'), /href="\/reading-list\/"/, 'backlink from a link in the data');
@@ -305,6 +307,17 @@ test('book rows run in the note\'s order, one per book, with the strings the pag
   const all = { ...PAGES.books.defaults, view: 'all' };
   assert.ok(matches({ ...rows[0], text: '' }, { ...all, genre: ['Adventure and fantasy', 'Sci-fi'] }));
   assert.ok(matches({ ...rows[1], text: '' }, { ...all, q: '1984' }), 'a year that is the title');
+});
+
+test('a book to read shows its print and audio picks on their own lines, always labeled', () => {
+  const editions = { print: 'P.', audio: 'A.' };
+  const rows = bookRows([{ title: 'X', editions, want: { why: '' } }, { title: 'Y', editions, read: {} }], { render: String });
+  assert.deepEqual(rows[0].notes, [{ label: 'Print', html: 'P.', labeled: true }, { label: 'Audio', html: 'A.', labeled: true }]);
+  assert.deepEqual(rows[1].notes, []);
+  const all = { ...PAGES.books.defaults, view: 'all' };
+  assert.ok(matches({ ...rows[0], text: 'print: the 1981 one' }, { ...all, q: '1981' }), 'a book has no year of its own, so a year finds the words about it');
+  assert.ok(!matches({ ...rows[0], text: 'print: the 1981 one' }, { ...all, q: '1982' }));
+  assert.ok(!matches({ ...rows[0], year: '', text: 'added 1981-01-01' }, { ...all, q: '1981' }), 'a film with no year still ignores dates');
 });
 
 // Runs init against a stand-in page: only what init touches.

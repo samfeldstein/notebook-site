@@ -8,6 +8,8 @@
 //   author   optional
 //   kind     story or series; left out for a book
 //   genres   one or more names from films.mjs's GENRES, separated by "; ", the main one first
+//   editions the notable editions Claude suggested: { print, audio }, both optional, inline Markdown.
+//            Lists show them only while the book is wanted. No Libby waits, which go stale.
 //   want     on the reading list: { why, reread }. why is inline Markdown (links written as if
 //            from a root note); reread: yes puts it under To reread.
 //   read     finished: { date, comment }, both optional; date is YYYY-MM-DD, the last time read.
@@ -23,6 +25,7 @@ const SHAPE = {
   author: null,
   kind: null,
   genres: null,
+  editions: ['print', 'audio'],
   want: ['why', 'reread'],
   read: ['date', 'comment'],
 };
@@ -130,9 +133,21 @@ function titleText(b) {
 
 const withText = (line, text) => (text ? `${line}: ${text}` : line);
 
+// A book's edition picks, print first: [{ label, text }].
+export const editionsOf = (b) => ['print', 'audio'].filter((k) => b.editions?.[k]).map((k) => ({ label: k === 'print' ? 'Print' : 'Audio', text: b.editions[k] }));
+
+// The line with the edition picks after it, as sentences: "Print: ... Audio: ...".
+function withEditions(line, b) {
+  const picks = editionsOf(b).map(({ label, text }) => `${label}: ${text}`).join(' ');
+  if (!picks) return line;
+  // A line that ends in a title or a quote mark may end its sentence just inside it.
+  const ended = /[.!?]["”)*]*$/.test(line) ? line : line.endsWith('"') ? `${line.slice(0, -1)}."` : `${line}.`;
+  return `${ended} ${picks}`;
+}
+
 const wantList = (test) => ({
   filter: (b) => b.want && test(b),
-  line: (b) => withText(`- ${titleText(b)}`, b.want.why),
+  line: (b) => withEditions(withText(`- ${titleText(b)}`, b.want.why), b),
 });
 
 export const LISTS = {

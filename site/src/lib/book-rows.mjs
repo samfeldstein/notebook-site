@@ -1,7 +1,7 @@
 // Reading List's rows, one per entry in data/books.yaml, worked out at build time, in the same form
 // as movie-rows.mjs's: the strings the filters use (lib/entries.mjs), a facts line, and longer notes.
 import { genresOf, sortTitle } from '../../../scripts/lib/films.mjs';
-import { LISTS } from '../../../scripts/lib/books.mjs';
+import { LISTS, editionsOf } from '../../../scripts/lib/books.mjs';
 
 const KIND_LABELS = { story: 'Short story', series: 'Series' };
 
@@ -34,6 +34,7 @@ export function bookRows(books, { render }) {
       facts,
       notes: [
         b.want?.why && { label: 'Why', html: render(b.want.why) },
+        ...(b.want ? editionsOf(b) : []).map(({ label, text }) => ({ label, html: render(text), labeled: true })),
         b.read?.comment && { label: 'Read', html: render(b.read.comment) },
       ].filter(Boolean),
     };
