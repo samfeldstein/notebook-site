@@ -671,6 +671,7 @@ test('only tracked files are published, and big attachments stay on the Mac', ()
       untracked: {
         'voice-memos/memo.md': note('Memo'),
         'apple-notes/thing.md': note('Thing'),
+        'journal/2026-12-31.md': note('Diary'),
         'secret.md': note('Secret'),
         'assets/clip.mp4': 'video',
       },
@@ -684,9 +685,9 @@ test('only tracked files are published, and big attachments stay on the Mac', ()
   assert.ok(!s.has('assets/clip.mp4'), 'not tracked');
   assert.ok(!s.has('assets/unlinked.png'), 'only linked attachments are copied');
   assert.match(s.page('a'), /title="Not published">Big</);
-  for (const p of ['voice-memos/memo', 'apple-notes/thing', 'secret']) assert.ok(!s.has(`${p}/index.html`), p);
+  for (const p of ['voice-memos/memo', 'apple-notes/thing', 'journal/2026-12-31', 'secret']) assert.ok(!s.has(`${p}/index.html`), p);
   const index = fs.readFileSync(path.join(s.out, 'search-notes.json'), 'utf8');
-  assert.doesNotMatch(index, /Secret|Memo/);
+  assert.doesNotMatch(index, /Secret|Memo|Diary/);
   s.cleanup();
 });
 
